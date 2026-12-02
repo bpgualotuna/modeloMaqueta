@@ -88,50 +88,65 @@
 
       <!-- Zona inferior: panel didáctico dinámico + barra de controles -->
       <div class="bottom-dock">
-        <section id="didactic-panel" class="didactic-panel" aria-live="polite">
-          <div class="didactic-meta">
-            <span id="badge-device" class="meta-pill">PC1</span>
-            <span id="badge-phase" class="meta-pill">Listo</span>
-            <span id="badge-layer" class="meta-pill layer-pill">Capa 7 — Aplicación</span>
+        <section id="didactic-panel" class="didactic-panel is-collapsed" aria-live="polite">
+          <div class="didactic-header-row">
+            <div class="didactic-meta">
+              <span id="badge-device" class="meta-pill">PC1</span>
+              <span id="badge-phase" class="meta-pill">Listo</span>
+              <span id="badge-layer" class="meta-pill layer-pill">Capa 7 — Aplicación</span>
+            </div>
+            <button
+              id="btn-toggle-details"
+              class="btn-details-toggle"
+              type="button"
+              aria-expanded="false"
+            >
+              Detalles ▾
+            </button>
           </div>
 
-          <div class="didactic-main">
-            <div class="didactic-text">
-              <h2 id="step-title">Presiona "Iniciar" para comenzar el viaje de "Hola"</h2>
-              <p id="step-desc">
-                Observa paso a paso cómo se encapsula, enruta y desencapsula un mensaje entre PC1 y PC2.
-              </p>
-              <div id="step-io" class="step-io"></div>
+          <div class="didactic-compact-row">
+            <h2 id="step-title">Presiona "Iniciar" para comenzar el viaje de "Hola"</h2>
+            <div id="packet-structure" class="packet-structure">
+              <span class="pkt-block pkt-DATOS">DATOS</span>
             </div>
+          </div>
 
-            <div class="didactic-visual">
-              <div class="visual-label">Estructura del dato</div>
-              <div id="packet-structure" class="packet-structure">
-                <span class="pkt-block pkt-DATOS">DATOS</span>
-              </div>
-              <div id="tech-fields" class="tech-fields"></div>
-            </div>
+          <div id="didactic-details" class="didactic-details">
+            <p id="step-desc">
+              Observa paso a paso cómo se encapsula, enruta y desencapsula un mensaje entre PC1 y PC2.
+            </p>
+            <div id="step-io" class="step-io"></div>
+            <div id="tech-fields" class="tech-fields"></div>
           </div>
         </section>
 
         <!-- Barra de controles de simulación y modo -->
         <footer class="controls-bar">
-          <div class="control-group">
+          <div class="control-group control-primary">
             <button id="btn-prev" class="btn-secondary" type="button" title="Paso anterior">
-              ◀ Ant
+              ◀
             </button>
             <button id="btn-play" class="btn-primary" type="button">
               ▶ Iniciar
             </button>
             <button id="btn-next" class="btn-secondary" type="button" title="Siguiente paso">
-              Sig ▶
+              ▶
             </button>
             <button id="btn-reset" class="btn-secondary" type="button" title="Reiniciar">
               ↺
             </button>
+            <button
+              id="btn-toggle-tools"
+              class="btn-secondary btn-tools-toggle"
+              type="button"
+              title="Más opciones"
+            >
+              ⚙
+            </button>
           </div>
 
-          <div class="control-group">
+          <div id="control-tools" class="control-group control-tools">
             <button id="btn-mode" class="btn-secondary active-mode" type="button">
               Modo: Guiado
             </button>

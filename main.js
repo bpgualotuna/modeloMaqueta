@@ -44,6 +44,27 @@ const summaryModal = document.getElementById('summary-modal');
 const btnCloseSummary = document.getElementById('btn-close-summary');
 const btnRepeatSummary = document.getElementById('btn-repeat-summary');
 
+// Controles compactos para vista móvil
+const didacticPanel = document.getElementById('didactic-panel');
+const btnToggleDetails = document.getElementById('btn-toggle-details');
+const btnToggleTools = document.getElementById('btn-toggle-tools');
+const controlTools = document.getElementById('control-tools');
+
+if (btnToggleDetails && didacticPanel) {
+  btnToggleDetails.addEventListener('click', () => {
+    const collapsed = didacticPanel.classList.toggle('is-collapsed');
+    btnToggleDetails.textContent = collapsed ? 'Detalles ▾' : 'Ocultar ▴';
+    btnToggleDetails.setAttribute('aria-expanded', String(!collapsed));
+  });
+}
+
+if (btnToggleTools && controlTools) {
+  btnToggleTools.addEventListener('click', () => {
+    const isOpen = controlTools.classList.toggle('is-open');
+    btnToggleTools.classList.toggle('active-mode', isOpen);
+  });
+}
+
 /* ============================================================================
  * 2. ESCENA, CÁMARAS Y RENDERER
  * ============================================================================ */
