@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no"
+    />
+    <title>Visualización Modelo OSI - WebAR</title>
+    <link rel="stylesheet" href="./style.css" />
+
+    <!-- Import Map para cargar Three.js (r165) y sus addons como módulos ES6 -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Contenedor donde Three.js insertará el canvas 3D / WebXR -->
+    <div id="canvas-container"></div>
+
+    <!-- Interfaz superpuesta (también visible en modo AR gracias a dom-overlay) -->
+    <div id="ui-overlay">
+      <header class="top-bar">
+        <h1>Visualización Modelo OSI - WebAR</h1>
+        <p id="status-text" class="status-text">
+          Presiona "Iniciar animación" para ver el viaje del paquete de PC1 a PC2.
+        </p>
+      </header>
+
+      <!-- Panel lateral compacto con las 7 capas del modelo OSI -->
+      <aside class="osi-panel" aria-label="Capas del modelo OSI">
+        <div class="osi-panel-title">Capas OSI</div>
+        <ul id="osi-list" class="osi-list">
+          <li data-layer="Aplicacion"><span class="layer-num">7</span> Aplicación</li>
+          <li data-layer="Presentacion"><span class="layer-num">6</span> Presentación</li>
+          <li data-layer="Sesion"><span class="layer-num">5</span> Sesión</li>
+          <li data-layer="Transporte"><span class="layer-num">4</span> Transporte</li>
+          <li data-layer="Red"><span class="layer-num">3</span> Red</li>
+          <li data-layer="Enlace"><span class="layer-num">2</span> Enlace</li>
+          <li data-layer="Fisica"><span class="layer-num">1</span> Física</li>
+        </ul>
+      </aside>
+
+      <!-- Mensaje final cuando el paquete llega a PC2 -->
+      <div id="success-banner" class="success-banner hidden" role="status">
+        Mensaje recibido correctamente
+      </div>
+
+      <!-- Controles inferiores: botón de animación y espacio para el botón AR -->
+      <footer class="controls-bar">
+        <button id="btn-animate" class="btn-primary" type="button">
+          Iniciar animación
+        </button>
+        <div id="ar-button-container"></div>
+      </footer>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
