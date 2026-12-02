@@ -767,11 +767,11 @@ function animate() {
     dataPacket.setPosition(getAnchorForDevice(activeStep.device));
     dataPacket.applyStep(activeStep, progress, elapsed);
 
-    // Pulsos físicos por cable
+    // Pulsos físicos por cable (esferas en PC1 -> Router, pirámides en Router -> PC2)
     if (activeStep.animType === 'tx_pc1_to_router') {
-      txAnimator.updateOnCurve(cablePC1Router.curve, progress);
+      txAnimator.updateOnCurve(cablePC1Router.curve, progress, 'sphere');
     } else if (activeStep.animType === 'tx_router_to_pc2') {
-      txAnimator.updateOnCurve(cableRouterPC2.curve, progress);
+      txAnimator.updateOnCurve(cableRouterPC2.curve, progress, 'pyramid');
     } else {
       txAnimator.hide();
     }

@@ -472,7 +472,9 @@
 
       this.pulses = [];
       const pulseGeo = new THREE.SphereGeometry(0.045, 16, 16);
+      const pyramidGeo = new THREE.ConeGeometry(0.055, 0.11, 4);
       const pulseMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+      const pyramidMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
       const glowGeo = new THREE.SphereGeometry(0.085, 16, 16);
       const glowMat = new THREE.MeshBasicMaterial({
         color: 0x60a5fa,
@@ -482,11 +484,15 @@
         depthWrite: false
       });
 
-      // Pool reutilizable de 6 pulsos con etiquetas "0" y "1"
+      // Pool reutilizable de 6 pulsos: esfera para cable 1 y pirámide para cable 2
       const bits = ['0', '1', '0', '0', '1', '0'];
       bits.forEach((bitChar, idx) => {
         const item = new THREE.Group();
-        item.add(new THREE.Mesh(pulseGeo, pulseMat));
+        const sphereMesh = new THREE.Mesh(pulseGeo, pulseMat);
+        const pyramidMesh = new THREE.Mesh(pyramidGeo, pyramidMat);
+        pyramidMesh.visible = false;
+        item.add(sphereMesh);
+        item.add(pyramidMesh);
         item.add(new THREE.Mesh(glowGeo, glowMat));
 
         const c = document.createElement('canvas');
@@ -504,22 +510,34 @@
           new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
         );
         spr.scale.set(0.11, 0.11, 1);
-        spr.position.set(0, 0.1, 0);
+        spr.position.set(0, 0.11, 0);
         item.add(spr);
 
         this.group.add(item);
-        this.pulses.push({ mesh: item, offset: idx * 0.12 });
+        this.pulses.push({
+          mesh: item,
+          sphereMesh,
+          pyramidMesh,
+          offset: idx * 0.12
+        });
       });
     }
 
-    updateOnCurve(curve, progress) {
+    updateOnCurve(curve, progress, shape = 'sphere') {
+      const usePyramid = shape === 'pyramid';
       this.group.visible = true;
       this.pulses.forEach((p) => {
+        p.sphereMesh.visible = !usePyramid;
+        p.pyramidMesh.visible = usePyramid;
+
         const t = progress * 1.45 - p.offset;
         if (t >= 0 && t <= 1) {
           p.mesh.visible = true;
           const pt = curve.getPoint(t);
           p.mesh.position.set(pt.x, pt.y + 0.04, pt.z);
+          if (usePyramid) {
+            p.pyramidMesh.rotation.y = progress * Math.PI * 4;
+          }
         } else {
           p.mesh.visible = false;
         }
