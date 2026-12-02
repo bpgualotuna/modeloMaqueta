@@ -64,7 +64,7 @@ const OSI_LAYERS = [
  * 2. REFERENCIAS AL DOM (INTERFAZ)
  * ============================================================================ */
 const container = document.getElementById('canvas-container');
-const arButtonContainer = document.getElementById('ar-button-container');
+const uiOverlay = document.getElementById('ui-overlay');
 const btnAnimate = document.getElementById('btn-animate');
 const statusText = document.getElementById('status-text');
 const successBanner = document.getElementById('success-banner');
@@ -90,8 +90,9 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// Activamos soporte WebXR para AR en dispositivos compatibles
+// Activamos soporte WebXR y usamos espacio de referencia 'local' (más compatible en Android Chrome)
 renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local');
 container.appendChild(renderer.domElement);
 
 // Controles orbitales para explorar la maqueta fuera de AR (PC o celular)
@@ -817,38 +818,166 @@ function applyStepVisuals(step, progress) {
 btnAnimate.addEventListener('click', startAnimation);
 
 /* ============================================================================
- * 11. CONFIGURACIÓN DE WEBAR (ARButton + ESCALA RAZONABLE EN AR)
+ * 11. CONFIGURACIÓN DE WEBAR (ARButton + HIT-TEST + RETÍCULA + LOGS)
  * ============================================================================ */
+
+// Escala de la maqueta en modo AR (0.35 ≈ ~1.4 m -> ~50 cm sobre una mesa)
+const AR_MODEL_SCALE = 0.35;
+
+// Estado de Hit-Test para detectar superficies reales en Android Chrome
+let hitTestSource = null;
+let hitTestSourceRequested = false;
+let arModelPlaced = false;
+
+// Retícula visual que indica dónde se colocará la maqueta al tocar la pantalla
+const reticle = new THREE.Mesh(
+  new THREE.RingGeometry(0.08, 0.11, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+// Controlador XR para detectar el toque (tap) en pantalla y anclar la maqueta
+const xrController = renderer.xr.getController(0);
+xrController.addEventListener('select', () => {
+  if (!renderer.xr.isPresenting) return;
+
+  if (reticle.visible) {
+    // Colocamos y anclamos el grupo completo de la maqueta en la superficie detectada
+    networkGroup.position.setFromMatrixPosition(reticle.matrix);
+    networkGroup.quaternion.setFromRotationMatrix(reticle.matrix);
+    networkGroup.scale.setScalar(AR_MODEL_SCALE);
+    networkGroup.visible = true;
+    arModelPlaced = true;
+
+    console.log('[WebXR] Maqueta anclada en superficie:', networkGroup.position);
+    statusText.textContent =
+      'Maqueta colocada en AR. Presiona "Iniciar animación" o toca otra superficie para moverla.';
+  } else {
+    console.warn('[WebXR] Toque detectado, pero aún no hay superficie detectada por hit-test.');
+  }
+});
+scene.add(xrController);
+
+// Verificación inicial de soporte WebXR en consola para facilitar diagnóstico
+if ('xr' in navigator) {
+  navigator.xr
+    .isSessionSupported('immersive-ar')
+    .then((supported) => {
+      console.log('[WebXR] Soporte immersive-ar:', supported);
+    })
+    .catch((err) => {
+      console.error('[WebXR] Error comprobando soporte immersive-ar:', err);
+    });
+} else {
+  console.warn('[WebXR] navigator.xr no está disponible en este navegador.');
+}
+
+// Captura errores silenciosos de ARButton.js si requestSession falla tras aceptar cámara
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  console.error('[WebXR] Error al iniciar sesión AR:', reason);
+  if (reason && /xr|session|ar|hit-test|camera/i.test(String(reason))) {
+    statusText.textContent = `No se pudo iniciar AR: ${reason.message || reason}`;
+  }
+});
+
+// Creación estándar del botón AR directamente en document.body
+// Usamos requiredFeatures: ['hit-test'] y optionalFeatures: ['dom-overlay']
 const arButton = ARButton.createButton(renderer, {
+  requiredFeatures: ['hit-test'],
   optionalFeatures: ['dom-overlay'],
-  domOverlay: { root: document.getElementById('ui-overlay') }
+  domOverlay: { root: uiOverlay }
 });
-arButtonContainer.appendChild(arButton);
+document.body.appendChild(arButton);
 
-// Al entrar en AR: fondo transparente y escala de maqueta sobre mesa (~1 m frente al usuario)
+// Al entrar en modo AR: hacemos el fondo totalmente transparente para ver la cámara
 renderer.xr.addEventListener('sessionstart', () => {
+  console.log('[WebXR] Sesión AR iniciada correctamente.');
   scene.background = null;
+  renderer.setClearColor(0x000000, 0);
   controls.enabled = false;
-  networkGroup.scale.setScalar(0.32);
-  networkGroup.position.set(0, -0.35, -1.15);
+
+  // Ocultamos la maqueta hasta que el usuario toque una superficie detectada
+  arModelPlaced = false;
+  hitTestSource = null;
+  hitTestSourceRequested = false;
+  reticle.visible = false;
+
+  networkGroup.visible = false;
+  networkGroup.scale.setScalar(AR_MODEL_SCALE);
+  statusText.textContent =
+    'Modo AR activo: mueve el celular lento hacia una mesa o piso y toca para colocar la maqueta.';
 });
 
-// Al salir de AR: restauramos vista 3D normal
+// Al salir de AR: restauramos la vista 3D normal en el navegador
 renderer.xr.addEventListener('sessionend', () => {
+  console.log('[WebXR] Sesión AR finalizada.');
+  hitTestSource = null;
+  hitTestSourceRequested = false;
+  reticle.visible = false;
+
   scene.background = DEFAULT_BG_COLOR;
+  renderer.setClearColor(DEFAULT_BG_COLOR, 1);
   controls.enabled = true;
+
+  networkGroup.visible = true;
   networkGroup.scale.setScalar(1);
   networkGroup.position.set(0, 0, 0);
+  networkGroup.quaternion.identity();
+  statusText.textContent =
+    'Saliste de AR. Presiona "Iniciar animación" o vuelve a entrar en AR.';
 });
 
 /* ============================================================================
- * 12. LOOP PRINCIPAL DE RENDER Y ANIMACIÓN
+ * 12. LOOP PRINCIPAL DE RENDER Y ANIMACIÓN (renderer.setAnimationLoop)
  * ============================================================================ */
 const clock = new THREE.Clock();
 
-renderer.setAnimationLoop(() => {
+function animate(_timestamp, frame) {
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.getElapsedTime();
+
+  // Lógica de Hit-Test por frame cuando la sesión WebXR está activa
+  if (frame && renderer.xr.isPresenting) {
+    const session = renderer.xr.getSession();
+    const referenceSpace = renderer.xr.getReferenceSpace();
+
+    if (!hitTestSourceRequested && session) {
+      hitTestSourceRequested = true;
+      session
+        .requestReferenceSpace('viewer')
+        .then((viewerSpace) => session.requestHitTestSource({ space: viewerSpace }))
+        .then((source) => {
+          hitTestSource = source;
+          console.log('[WebXR] Hit-test source creado correctamente.');
+        })
+        .catch((err) => {
+          console.error('[WebXR] Error creando hit-test source:', err);
+          // Fallback: si hit-test falla, mostramos la maqueta frente al usuario
+          if (!arModelPlaced) {
+            networkGroup.position.set(0, -0.35, -1.15);
+            networkGroup.scale.setScalar(AR_MODEL_SCALE);
+            networkGroup.visible = true;
+            arModelPlaced = true;
+          }
+        });
+    }
+
+    if (hitTestSource && referenceSpace) {
+      const hitTestResults = frame.getHitTestResults(hitTestSource);
+      if (hitTestResults.length > 0) {
+        const hitPose = hitTestResults[0].getPose(referenceSpace);
+        if (hitPose) {
+          reticle.visible = true;
+          reticle.matrix.fromArray(hitPose.transform.matrix);
+        }
+      } else {
+        reticle.visible = false;
+      }
+    }
+  }
 
   // Extra 1: Parpadeo suave de las luces LED del router
   const isRouterActive =
@@ -893,7 +1022,9 @@ renderer.setAnimationLoop(() => {
   }
 
   renderer.render(scene, camera);
-});
+}
+
+renderer.setAnimationLoop(animate);
 
 // Ajuste responsivo al cambiar tamaño de ventana o rotar el celular
 window.addEventListener('resize', () => {
