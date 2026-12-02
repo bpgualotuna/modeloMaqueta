@@ -1,92 +1,57 @@
 /* ============================================================================
  * VISUALIZACIÓN MODELO OSI - WEBAR CON MARCADOR (AR.js + Three.js)
  * ============================================================================
- * Adaptado a la maqueta física de 2 niveles:
- * - Marcador HIRO pegado en el centro blanco del nivel superior.
- * - Nivel superior izquierdo: Oficina Izquierda (PC1 - Origen)
- * - Nivel superior derecho:   Oficina Derecha (PC2 - Destino)
- * - Nivel inferior centro:    Routers / Switch + 2 Racks de Servidores
- * - Nivel inferior izquierdo: Recepción (Laptop)
- * - Nivel inferior derecho:   Mesa de Laptops
+ * Conserva:
+ * - Maqueta física de 2 niveles (PC1, PC2, Router/Servidores, Recepción, Laptops)
+ * - Modo AR principal con marcador HIRO (AR.js) + pausa automática al perder marcador
+ * - Modo Vista 3D sin cámara con OrbitControls
+ *
+ * Mejoras didácticas integradas:
+ * - 19 pasos completos (PC1 encapsulación -> Router enrutamiento -> PC2 desencapsulación)
+ * - DataPacketVisual (bloques 3D independientes + tarjeta contextual)
+ * - NetworkTransmissionAnimator (pulsos azules y bits 0/1 en cables)
+ * - OSISimulationController (Guiado / Automático, 0.5x / 1x / 2x, Ant / Sig / Pausa)
+ * - Panel didáctico sincronizado + pantalla de resumen final
  */
 
 /* ============================================================================
- * 1. CONFIGURACIÓN DE LAS 7 CAPAS DEL MODELO OSI
+ * 1. REFERENCIAS AL DOM
  * ============================================================================ */
-const OSI_LAYERS = [
-  {
-    id: 'Aplicacion',
-    label: '7. Aplicación',
-    color: '#ef4444',
-    descOrigen: 'PC1 (Oficina Izq) crea el mensaje en la aplicación.',
-    descDestino: 'PC2 (Oficina Der) entrega el mensaje final a la aplicación.'
-  },
-  {
-    id: 'Presentacion',
-    label: '6. Presentación',
-    color: '#f97316',
-    descOrigen: 'PC1 codifica, comprime y cifra los datos.',
-    descDestino: 'PC2 descifra y decodifica los datos recibidos.'
-  },
-  {
-    id: 'Sesion',
-    label: '5. Sesión',
-    color: '#eab308',
-    descOrigen: 'PC1 establece y coordina la sesión de comunicación.',
-    descDestino: 'PC2 valida la sesión y sincroniza la recepción.'
-  },
-  {
-    id: 'Transporte',
-    label: '4. Transporte',
-    color: '#22c55e',
-    descOrigen: 'PC1 segmenta los datos y agrega puertos TCP/UDP.',
-    descDestino: 'PC2 reensambla los segmentos y verifica integridad.'
-  },
-  {
-    id: 'Red',
-    label: '3. Red',
-    color: '#06b6d4',
-    descOrigen: 'PC1 agrega direcciones IP origen y destino (paquete).',
-    descDestino: 'PC2 verifica la dirección IP y acepta el paquete.'
-  },
-  {
-    id: 'Enlace',
-    label: '2. Enlace',
-    color: '#3b82f6',
-    descOrigen: 'PC1 encapsula el paquete en una trama con dirección MAC.',
-    descDestino: 'PC2 verifica la trama MAC y extrae el paquete.'
-  },
-  {
-    id: 'Fisica',
-    label: '1. Física',
-    color: '#a855f7',
-    descOrigen: 'PC1 convierte los bits en señales por el cable de red.',
-    descDestino: 'PC2 recibe las señales físicas y recupera los bits.'
-  }
-];
-
-/* ============================================================================
- * 2. REFERENCIAS AL DOM
- * ============================================================================ */
-const btnAnimate = document.getElementById('btn-animate');
+const btnPlay = document.getElementById('btn-play');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+const btnReset = document.getElementById('btn-reset');
+const btnMode = document.getElementById('btn-mode');
+const speedSelect = document.getElementById('speed-select');
 const btnToggleView = document.getElementById('btn-toggle-view');
 const scaleSlider = document.getElementById('scale-slider');
-const statusText = document.getElementById('status-text');
+
 const markerBadge = document.getElementById('marker-badge');
-const successBanner = document.getElementById('success-banner');
+const progressFill = document.getElementById('progress-fill');
+const progressLabel = document.getElementById('progress-label');
 const osiListItems = Array.from(document.querySelectorAll('#osi-list li'));
 
+const badgeDevice = document.getElementById('badge-device');
+const badgePhase = document.getElementById('badge-phase');
+const badgeLayer = document.getElementById('badge-layer');
+const stepTitleEl = document.getElementById('step-title');
+const stepDescEl = document.getElementById('step-desc');
+const stepIoEl = document.getElementById('step-io');
+const packetStructureEl = document.getElementById('packet-structure');
+const techFieldsEl = document.getElementById('tech-fields');
+
+const summaryModal = document.getElementById('summary-modal');
+const btnCloseSummary = document.getElementById('btn-close-summary');
+const btnRepeatSummary = document.getElementById('btn-repeat-summary');
+
 /* ============================================================================
- * 3. ESCENA, CÁMARA Y RENDERER TRANSPARENTE PARA AR.js
+ * 2. ESCENA, CÁMARAS Y RENDERER
  * ============================================================================ */
 const scene = new THREE.Scene();
 const camera = new THREE.Camera();
 scene.add(camera);
 
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-  alpha: true
-});
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setClearColor(new THREE.Color('lightgrey'), 0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -96,21 +61,20 @@ renderer.domElement.style.left = '0px';
 renderer.domElement.style.zIndex = '2';
 document.body.appendChild(renderer.domElement);
 
-// Luces para que los componentes 3D se vean claros sobre la cámara real
-scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+scene.add(new THREE.AmbientLight(0xffffff, 0.92));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
 dirLight.position.set(2, 4, 3);
 scene.add(dirLight);
 
 /* ============================================================================
- * 4. CONFIGURACIÓN DE AR.js (CÁMARA + MARCADOR HIRO)
+ * 3. CONFIGURACIÓN DE AR.js (CÁMARA + MARCADOR HIRO) Y VISTA 3D SIN CÁMARA
  * ============================================================================ */
-const arToolkitSource = new THREEx.ArToolkitSource({
-  sourceType: 'webcam'
-});
+let isPreviewMode = false;
+
+const arToolkitSource = new THREEx.ArToolkitSource({ sourceType: 'webcam' });
 
 function onResize() {
-  if (typeof isPreviewMode !== 'undefined' && isPreviewMode) return;
+  if (isPreviewMode) return;
   arToolkitSource.onResizeElement();
   arToolkitSource.copyElementSizeTo(renderer.domElement);
   if (arToolkitContext.arController !== null) {
@@ -119,18 +83,21 @@ function onResize() {
 }
 
 arToolkitSource.init(
-  () => {
-    setTimeout(onResize, 800);
-    console.log('[AR.js] Cámara inicializada correctamente.');
-  },
+  () => setTimeout(onResize, 800),
   (err) => {
     console.error('[AR.js] Error al abrir la cámara:', err);
-    statusText.textContent =
-      'No se pudo abrir la cámara. Verifica los permisos y que estés usando HTTPS.';
   }
 );
 
-window.addEventListener('resize', onResize);
+window.addEventListener('resize', () => {
+  previewCamera.aspect = window.innerWidth / window.innerHeight;
+  previewCamera.updateProjectionMatrix();
+  if (isPreviewMode) {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  } else {
+    onResize();
+  }
+});
 
 const arToolkitContext = new THREEx.ArToolkitContext({
   cameraParametersUrl:
@@ -140,10 +107,8 @@ const arToolkitContext = new THREEx.ArToolkitContext({
 
 arToolkitContext.init(() => {
   camera.projectionMatrix.copy(arToolkitContext.getProjectionMatrix());
-  console.log('[AR.js] Contexto AR listo.');
 });
 
-// Grupo raíz anclado al marcador HIRO (modo AR principal)
 const markerRoot = new THREE.Group();
 scene.add(markerRoot);
 
@@ -153,11 +118,7 @@ new THREEx.ArMarkerControls(arToolkitContext, markerRoot, {
     'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/data/patt.hiro'
 });
 
-/* ============================================================================
- * 4.1 MODO VISTA 3D SIN CÁMARA (PARA AFINAR ANIMACIÓN EN PC)
- * ============================================================================ */
-let isPreviewMode = false;
-
+// Cámara y grupo para Vista 3D sin cámara
 const previewCamera = new THREE.PerspectiveCamera(
   50,
   window.innerWidth / window.innerHeight,
@@ -171,7 +132,6 @@ orbitControls.enableDamping = true;
 orbitControls.target.set(0, 0.25, 0.45);
 orbitControls.enabled = false;
 
-// Grupo raíz exclusivo para la vista 3D sin cámara (con cuadrícula de referencia)
 const previewRoot = new THREE.Group();
 previewRoot.visible = false;
 const previewGrid = new THREE.GridHelper(5, 20, 0x334155, 0x1e293b);
@@ -179,91 +139,17 @@ previewGrid.position.set(0, -0.35, 0.5);
 previewRoot.add(previewGrid);
 scene.add(previewRoot);
 
-function setViewMode(preview) {
-  isPreviewMode = preview;
-
-  if (isPreviewMode) {
-    // Pasamos la red al grupo de vista 3D y ocultamos el video de la cámara
-    previewRoot.add(networkGroup);
-    networkGroup.position.set(0, 0, 0);
-    networkGroup.rotation.set(0, 0, 0);
-    previewRoot.visible = true;
-
-    if (arToolkitSource.domElement) {
-      arToolkitSource.domElement.style.display = 'none';
-    }
-
-    document.body.classList.add('preview-3d');
-    scene.background = new THREE.Color(0x0d1117);
-    renderer.setClearColor(0x0d1117, 1);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.marginLeft = '0px';
-    renderer.domElement.style.marginTop = '0px';
-
-    previewCamera.aspect = window.innerWidth / window.innerHeight;
-    previewCamera.updateProjectionMatrix();
-    orbitControls.enabled = true;
-
-    markerBadge.textContent = 'Vista 3D (Sin cámara)';
-    markerBadge.classList.remove('searching');
-    markerBadge.classList.add('found');
-
-    btnToggleView.textContent = 'Volver a cámara AR';
-    btnToggleView.classList.add('active-mode');
-  } else {
-    // Regresamos la red al marcador HIRO y mostramos de nuevo la cámara
-    markerRoot.add(networkGroup);
-    networkGroup.position.set(0, 0, 0);
-    networkGroup.rotation.set(0, 0, 0);
-    previewRoot.visible = false;
-
-    if (arToolkitSource.domElement) {
-      arToolkitSource.domElement.style.display = '';
-    }
-
-    document.body.classList.remove('preview-3d');
-    scene.background = null;
-    renderer.setClearColor(new THREE.Color('lightgrey'), 0);
-    orbitControls.enabled = false;
-
-    btnToggleView.textContent = 'Vista 3D (Sin cámara)';
-    btnToggleView.classList.remove('active-mode');
-    onResize();
-  }
-}
-
-btnToggleView.addEventListener('click', () => {
-  setViewMode(!isPreviewMode);
-});
-
-window.addEventListener('resize', () => {
-  previewCamera.aspect = window.innerWidth / window.innerHeight;
-  previewCamera.updateProjectionMatrix();
-  if (isPreviewMode) {
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  }
-});
-
 /* ============================================================================
- * 5. GRUPO PRINCIPAL DE LA RED (ALINEADO CON TU MAQUETA FÍSICA)
- * ============================================================================
- * El marcador HIRO (1x1 unidad) va pegado en el centro blanco del nivel superior.
- * Desde ahí posicionamos cada componente 3D sobre su zona real de la maqueta.
- */
+ * 4. MAQUETA 3D DE LA RED (MISMA DISTRIBUCIÓN DE 2 NIVELES)
+ * ============================================================================ */
 const networkGroup = new THREE.Group();
 networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
 markerRoot.add(networkGroup);
 
-// Slider para ajustar rápidamente el tamaño sobre la maqueta real
 scaleSlider.addEventListener('input', () => {
   networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
 });
 
-/* ============================================================================
- * 6. UTILIDAD PARA CREAR ETIQUETAS 3D (SPRITES CON CANVAS)
- * ============================================================================ */
 function createTextSprite(text, options = {}) {
   const {
     bgColor = 'rgba(15, 23, 42, 0.86)',
@@ -282,8 +168,6 @@ function createTextSprite(text, options = {}) {
 
   function draw(currentBg, currentBorder, currentTextColor) {
     ctx.clearRect(0, 0, width, height);
-
-    // Rectángulo redondeado compatible con todos los navegadores móviles
     const r = 14;
     const x = 4;
     const y = 4;
@@ -315,23 +199,19 @@ function createTextSprite(text, options = {}) {
   }
 
   draw(bgColor, borderColor, textColor);
-
   const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false
-  });
-  const sprite = new THREE.Sprite(material);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
+  );
   sprite.scale.set(scale[0], scale[1], 1);
 
-  sprite.userData.setHighlight = (active, accentColor = '#38bdf8') => {
-    if (active) {
+  sprite.userData.setStyle = (state, accentColor = '#38bdf8') => {
+    if (state === 'active') {
       draw(accentColor, '#ffffff', '#0b1120');
+    } else if (state === 'done') {
+      draw('rgba(30, 41, 59, 0.8)', accentColor, '#e2e8f0');
     } else {
-      draw('rgba(15, 23, 42, 0.72)', 'rgba(148, 163, 184, 0.4)', '#cbd5e1');
+      draw('rgba(15, 23, 42, 0.55)', 'rgba(148, 163, 184, 0.28)', '#94a3b8');
     }
     texture.needsUpdate = true;
   };
@@ -339,12 +219,7 @@ function createTextSprite(text, options = {}) {
   return sprite;
 }
 
-/* ============================================================================
- * 7. MODELOS 3D DE LOS COMPONENTES SOBRE LA MAQUETA
- * ============================================================================ */
-
-// Computadora de escritorio (torre + monitor + teclado)
-function createDesktopPC(name, position, screenColor = 0x0ea5e9) {
+function createDesktopPC(name, position, screenColor) {
   const pcGroup = new THREE.Group();
   pcGroup.position.copy(position);
 
@@ -354,28 +229,23 @@ function createDesktopPC(name, position, screenColor = 0x0ea5e9) {
     metalness: 0.3
   });
 
-  // Torre
   const tower = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.28), darkMat);
   tower.position.set(0.22, 0.17, 0);
   pcGroup.add(tower);
 
-  // Monitor
   const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.03), darkMat);
   monitor.position.set(-0.06, 0.22, 0);
   pcGroup.add(monitor);
 
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.28, 0.18),
-    new THREE.MeshStandardMaterial({
-      color: screenColor,
-      emissive: screenColor,
-      emissiveIntensity: 0.6
-    })
-  );
+  const screenMat = new THREE.MeshStandardMaterial({
+    color: screenColor,
+    emissive: screenColor,
+    emissiveIntensity: 0.55
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), screenMat);
   screen.position.set(-0.06, 0.22, 0.017);
   pcGroup.add(screen);
 
-  // Teclado
   const keyboard = new THREE.Mesh(
     new THREE.BoxGeometry(0.28, 0.02, 0.1),
     new THREE.MeshStandardMaterial({ color: 0x334155 })
@@ -383,52 +253,44 @@ function createDesktopPC(name, position, screenColor = 0x0ea5e9) {
   keyboard.position.set(-0.06, 0.01, 0.14);
   pcGroup.add(keyboard);
 
-  // Etiqueta flotante
   const label = createTextSprite(name, { scale: [0.85, 0.18] });
   label.position.set(0, 0.52, 0);
   pcGroup.add(label);
 
   networkGroup.add(pcGroup);
-  return pcGroup;
+  return { group: pcGroup, screenMat };
 }
 
-// Laptop simple (para Recepción y Mesa de Laptops)
-function createLaptopNode(name, position, screenColor = 0x64748b) {
+function createLaptopNode(name, position) {
   const g = new THREE.Group();
   g.position.copy(position);
 
   const base = new THREE.Mesh(
     new THREE.BoxGeometry(0.26, 0.02, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 })
   );
   base.position.y = 0.01;
   g.add(base);
 
   const lid = new THREE.Mesh(
     new THREE.BoxGeometry(0.26, 0.17, 0.015),
-    new THREE.MeshStandardMaterial({
-      color: screenColor,
-      emissive: screenColor,
-      emissiveIntensity: 0.35
-    })
+    new THREE.MeshStandardMaterial({ color: 0x475569 })
   );
   lid.position.set(0, 0.1, -0.09);
   g.add(lid);
 
-  const label = createTextSprite(name, { scale: [0.78, 0.16] });
-  label.position.set(0, 0.36, 0);
+  const label = createTextSprite(name, { scale: [0.72, 0.15] });
+  label.position.set(0, 0.34, 0);
   g.add(label);
 
   networkGroup.add(g);
   return g;
 }
 
-// Router / Switch + 2 Racks de Servidores (nivel inferior centro de tu maqueta)
 function createCenterServersAndRouter(position) {
   const group = new THREE.Group();
   group.position.copy(position);
 
-  // 2 Racks de servidores (negro y gris, igual que en la foto)
   const rackLeft = new THREE.Mesh(
     new THREE.BoxGeometry(0.28, 0.52, 0.28),
     new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 })
@@ -443,24 +305,18 @@ function createCenterServersAndRouter(position) {
   rackRight.position.set(0.16, 0.26, 0);
   group.add(rackRight);
 
-  // Router / Switch encima de los racks
   const routerMat = new THREE.MeshStandardMaterial({
     color: 0x1d4ed8,
     emissive: 0x0f172a,
     emissiveIntensity: 0.25,
     roughness: 0.35
   });
-  const routerBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.56, 0.12, 0.24),
-    routerMat
-  );
+  const routerBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.24), routerMat);
   routerBody.position.set(0, 0.58, 0);
   group.add(routerBody);
 
-  // Luces LED parpadeantes del Router
   const leds = [];
-  const ledColors = [0x22c55e, 0x38bdf8, 0x22c55e, 0xfacc15, 0x38bdf8];
-  ledColors.forEach((color, idx) => {
+  [0x22c55e, 0x06b6d4, 0x22c55e, 0xeab308, 0x3b82f6].forEach((color, idx) => {
     const ledMat = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -480,356 +336,338 @@ function createCenterServersAndRouter(position) {
   return { group, routerMat, leds };
 }
 
-/* ============================================================================
- * POSICIONES MAPEADAS A LA MAQUETA REAL (respecto al marcador HIRO central)
- * ============================================================================ */
-const POS_PC1 = new THREE.Vector3(-1.35, 0.0, -0.15);      // Nivel sup. izq (Oficina 1)
-const POS_PC2 = new THREE.Vector3(1.35, 0.0, -0.15);       // Nivel sup. der (Oficina 2)
-const POS_ROUTER = new THREE.Vector3(0.0, -0.32, 0.78);    // Nivel inf. centro (Racks + Router)
-const POS_RECEPTION = new THREE.Vector3(-1.25, -0.32, 1.4);// Nivel inf. izq (Recepción)
-const POS_LAPTOPS = new THREE.Vector3(1.25, -0.32, 1.4);   // Nivel inf. der (Mesa Laptops)
+const POS_PC1 = new THREE.Vector3(-1.35, 0.0, -0.15);
+const POS_PC2 = new THREE.Vector3(1.35, 0.0, -0.15);
+const POS_ROUTER = new THREE.Vector3(0.0, -0.32, 0.78);
+const POS_RECEPTION = new THREE.Vector3(-1.25, -0.32, 1.4);
+const POS_LAPTOPS = new THREE.Vector3(1.25, -0.32, 1.4);
 
-createDesktopPC('PC1 (Oficina Izq)', POS_PC1, 0x0ea5e9);
-createDesktopPC('PC2 (Oficina Der)', POS_PC2, 0x10b981);
+const pc1 = createDesktopPC('PC1 (192.168.1.10)', POS_PC1, 0x0ea5e9);
+const pc2 = createDesktopPC('PC2 (192.168.2.20)', POS_PC2, 0x10b981);
 const router = createCenterServersAndRouter(POS_ROUTER);
-createLaptopNode('Recepción', POS_RECEPTION, 0x64748b);
-createLaptopNode('Mesa Laptops', POS_LAPTOPS, 0x64748b);
+createLaptopNode('Recepción', POS_RECEPTION);
+createLaptopNode('Mesa Laptops', POS_LAPTOPS);
 
-/* ============================================================================
- * 8. CABLES / CONEXIONES ENTRE LOS NODOS DE LA MAQUETA
- * ============================================================================ */
-function createCable(start, end, arcHeight = 0.15, color = 0x38bdf8) {
+// Cables: cian para la ruta activa (PC1 <-> Router <-> PC2), atenuados para los demás
+function createCable(start, end, arcHeight, color, opacity = 1) {
   const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
   mid.y += arcHeight;
-
   const curve = new THREE.CatmullRomCurve3([start.clone(), mid, end.clone()]);
-  const mesh = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 32, 0.018, 8, false),
-    new THREE.MeshStandardMaterial({
-      color,
-      emissive: 0x000000,
-      roughness: 0.45
-    })
-  );
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    emissive: 0x000000,
+    roughness: 0.45,
+    transparent: opacity < 1,
+    opacity
+  });
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.018, 8, false), material);
   networkGroup.add(mesh);
-  return { mesh, material: mesh.material, curve };
+  return { mesh, material, curve };
 }
 
 const routerTopPos = new THREE.Vector3(POS_ROUTER.x, POS_ROUTER.y + 0.58, POS_ROUTER.z);
 const pc1PortPos = new THREE.Vector3(POS_PC1.x, POS_PC1.y + 0.08, POS_PC1.z);
 const pc2PortPos = new THREE.Vector3(POS_PC2.x, POS_PC2.y + 0.08, POS_PC2.z);
 
-const cablePC1Router = createCable(pc1PortPos, routerTopPos, 0.12, 0x38bdf8);
-const cableRouterPC2 = createCable(routerTopPos, pc2PortPos, 0.12, 0x38bdf8);
+const cablePC1Router = createCable(pc1PortPos, routerTopPos, 0.12, 0x06b6d4, 1);
+const cableRouterPC2 = createCable(routerTopPos, pc2PortPos, 0.12, 0x06b6d4, 1);
 createCable(
   new THREE.Vector3(POS_RECEPTION.x, POS_RECEPTION.y + 0.05, POS_RECEPTION.z),
   routerTopPos,
   0.08,
-  0x64748b
+  0x475569,
+  0.45
 );
 createCable(
   new THREE.Vector3(POS_LAPTOPS.x, POS_LAPTOPS.y + 0.05, POS_LAPTOPS.z),
   routerTopPos,
   0.08,
-  0x64748b
+  0x475569,
+  0.45
 );
 
 /* ============================================================================
- * 9. PILAS DE ETIQUETAS 3D DE LAS 7 CAPAS OSI (PC1, ROUTER Y PC2)
+ * 5. INDICADORES 3D DE CAPAS OSI (PC1: 7 ↓, ROUTER: 3, PC2: 7 ↑)
  * ============================================================================ */
-function createOSIStack(anchorPosition, xOffset) {
-  const stackGroup = new THREE.Group();
-  stackGroup.position.set(anchorPosition.x + xOffset, anchorPosition.y + 0.12, anchorPosition.z);
-  stackGroup.visible = false;
+function createLayerStack(anchor, xOffset, layers, headerText) {
+  const group = new THREE.Group();
+  group.position.set(anchor.x + xOffset, anchor.y + 0.1, anchor.z);
+  const sprites = {};
 
-  const spritesByLayer = {};
-  const stepY = 0.16;
+  const header = createTextSprite(headerText, {
+    width: 300,
+    height: 60,
+    fontSize: 28,
+    scale: [0.46, 0.09]
+  });
+  header.position.set(0, layers.length * 0.145 + 0.04, 0);
+  group.add(header);
 
-  OSI_LAYERS.forEach((layer, index) => {
-    const y = (OSI_LAYERS.length - 1 - index) * stepY;
-    const sprite = createTextSprite(layer.label, {
+  layers.forEach((layerNum, idx) => {
+    const y = (layers.length - 1 - idx) * 0.145;
+    const label = `${layerNum}. ${window.OSI_CONFIG.layerNames[layerNum]}`;
+    const sprite = createTextSprite(label, {
       width: 340,
-      height: 68,
-      fontSize: 30,
-      scale: [0.58, 0.12]
+      height: 64,
+      fontSize: 26,
+      scale: [0.54, 0.105]
     });
     sprite.position.set(0, y, 0);
-    sprite.userData.setHighlight(false);
-    stackGroup.add(sprite);
-
-    spritesByLayer[layer.id] = {
-      sprite,
-      worldLocalY: anchorPosition.y + 0.12 + y,
-      color: layer.color
-    };
+    sprite.userData.setStyle('pending');
+    group.add(sprite);
+    sprites[layerNum] = sprite;
   });
 
-  networkGroup.add(stackGroup);
-  return { group: stackGroup, spritesByLayer };
+  networkGroup.add(group);
+  return { group, sprites };
 }
 
-const pc1Stack = createOSIStack(POS_PC1, -0.5);
-const pc2Stack = createOSIStack(POS_PC2, 0.5);
-
-// Indicador de capas Red y Enlace sobre el Router
-const routerOsiGroup = new THREE.Group();
-routerOsiGroup.position.set(POS_ROUTER.x, POS_ROUTER.y + 1.05, POS_ROUTER.z);
-routerOsiGroup.visible = false;
-
-const routerLayerRed = createTextSprite('3. Red (IP)', { scale: [0.6, 0.13] });
-routerLayerRed.position.set(0, 0.16, 0);
-routerLayerRed.userData.setHighlight(false);
-
-const routerLayerEnlace = createTextSprite('2. Enlace (MAC)', { scale: [0.64, 0.13] });
-routerLayerEnlace.position.set(0, 0, 0);
-routerLayerEnlace.userData.setHighlight(false);
-
-routerOsiGroup.add(routerLayerRed, routerLayerEnlace);
-networkGroup.add(routerOsiGroup);
-
-/* ============================================================================
- * 10. PAQUETE DE DATOS (ESFERA BRILLANTE + EFECTO GLOW)
- * ============================================================================ */
-const packetGroup = new THREE.Group();
-packetGroup.visible = false;
-
-const packetCoreMat = new THREE.MeshStandardMaterial({
-  color: 0x38bdf8,
-  emissive: 0x38bdf8,
-  emissiveIntensity: 1.6,
-  roughness: 0.15
-});
-packetGroup.add(
-  new THREE.Mesh(new THREE.SphereGeometry(0.08, 24, 24), packetCoreMat)
+const pc1Stack = createLayerStack(POS_PC1, -0.58, [7, 6, 5, 4, 3, 2, 1], '↓ Encapsulación');
+const pc2Stack = createLayerStack(POS_PC2, 0.58, [7, 6, 5, 4, 3, 2, 1], '↑ Desencapsulación');
+const routerStack = createLayerStack(
+  new THREE.Vector3(POS_ROUTER.x, POS_ROUTER.y + 0.85, POS_ROUTER.z),
+  0.62,
+  [3, 2, 1],
+  '1→2→3→2→1'
 );
 
-const packetGlowMat = new THREE.MeshBasicMaterial({
-  color: 0x7dd3fc,
-  transparent: true,
-  opacity: 0.4,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false
-});
-const packetGlow = new THREE.Mesh(
-  new THREE.SphereGeometry(0.14, 24, 24),
-  packetGlowMat
-);
-packetGroup.add(packetGlow);
-
-networkGroup.add(packetGroup);
-
-function setPacketColor(hexColor) {
-  packetCoreMat.color.set(hexColor);
-  packetCoreMat.emissive.set(hexColor);
-  packetGlowMat.color.set(hexColor);
-}
+/* ============================================================================
+ * 6. OBJETO DE DATOS 3D Y ANIMADOR DE TRANSMISIÓN POR CABLES
+ * ============================================================================ */
+const dataPacket = new window.DataPacketVisual(networkGroup);
+const txAnimator = new window.NetworkTransmissionAnimator(networkGroup);
 
 /* ============================================================================
- * 11. TIMELINE DE LA ANIMACIÓN DEL MODELO OSI
+ * 7. CONTROLADOR DE SIMULACIÓN (MÁQUINA DE ESTADOS + MODOS + CONTROLES)
  * ============================================================================ */
-const TIMELINE_STEPS = [
-  {
-    type: 'spawn',
-    duration: 1.0,
-    layerId: 'Aplicacion',
-    message: 'Inicio: PC1 (Oficina Izq) genera un mensaje para PC2 (Oficina Der).'
-  },
-  ...OSI_LAYERS.map((layer) => ({
-    type: 'pc1_down',
-    duration: 1.15,
-    layerId: layer.id,
-    color: layer.color,
-    message: `PC1 (Bajada) - ${layer.label}: ${layer.descOrigen}`
-  })),
-  {
-    type: 'travel_to_router',
-    duration: 2.0,
-    layerId: 'Fisica',
-    color: '#a855f7',
-    message: 'Transmisión física: el paquete viaja por el cable hacia el Router central.'
-  },
-  {
-    type: 'router_enlace',
-    duration: 1.35,
-    layerId: 'Enlace',
-    color: '#3b82f6',
-    message: 'Router - 2. Enlace: recibe la trama y verifica la dirección MAC.'
-  },
-  {
-    type: 'router_red',
-    duration: 1.35,
-    layerId: 'Red',
-    color: '#06b6d4',
-    message: 'Router - 3. Red: analiza la dirección IP y enruta hacia PC2.'
-  },
-  {
-    type: 'travel_to_pc2',
-    duration: 2.0,
-    layerId: 'Fisica',
-    color: '#a855f7',
-    message: 'Transmisión física: el paquete viaja del Router hacia PC2 (Oficina Der).'
-  },
-  ...[...OSI_LAYERS].reverse().map((layer) => ({
-    type: 'pc2_up',
-    duration: 1.15,
-    layerId: layer.id,
-    color: layer.color,
-    message: `PC2 (Subida) - ${layer.label}: ${layer.descDestino}`
-  })),
-  {
-    type: 'done',
-    duration: 0.1,
-    layerId: 'Aplicacion',
-    color: '#22c55e',
-    message: 'Proceso completado: PC2 recibió y procesó el mensaje.'
-  }
-];
-
-const animState = {
-  running: false,
-  stepIndex: 0,
-  stepElapsed: 0
+const sim = {
+  state: 'IDLE', // IDLE | PLAYING | PAUSED | COMPLETED
+  guidedMode: true, // Modo guiado por defecto
+  speed: 1,
+  stepIndex: -1, // 0..18
+  stepElapsed: 0,
+  pausedByMarkerLoss: false
 };
 
-function highlightHudLayer(layerId) {
-  osiListItems.forEach((item) => {
-    item.classList.toggle('active', item.dataset.layer === layerId);
+function getAnchorForDevice(device) {
+  if (device === 'PC1') return new THREE.Vector3(POS_PC1.x, POS_PC1.y + 0.72, POS_PC1.z);
+  if (device === 'ROUTER') return new THREE.Vector3(POS_ROUTER.x, POS_ROUTER.y + 1.05, POS_ROUTER.z);
+  return new THREE.Vector3(POS_PC2.x, POS_PC2.y + 0.72, POS_PC2.z);
+}
+
+function updateLayerIndicators(step) {
+  const C = window.OSI_CONFIG.colors;
+
+  // Panel lateral HTML
+  osiListItems.forEach((li) => {
+    const num = Number(li.dataset.layer);
+    const active = step && step.layer === num;
+    li.classList.toggle('active', active);
+    li.style.setProperty('--layer-color', C[num]);
+  });
+
+  // Pilas 3D en PC1, Router y PC2
+  [7, 6, 5, 4, 3, 2, 1].forEach((n) => {
+    let pc1State = 'pending';
+    let pc2State = 'pending';
+    if (step) {
+      if (step.device === 'PC1') {
+        pc1State = step.layer === n ? 'active' : n > step.layer ? 'done' : 'pending';
+      } else {
+        pc1State = 'done';
+      }
+      if (step.device === 'PC2') {
+        pc2State = step.layer === n ? 'active' : n < step.layer ? 'done' : 'pending';
+      }
+    }
+    pc1Stack.sprites[n].userData.setStyle(pc1State, C[n]);
+    pc2Stack.sprites[n].userData.setStyle(pc2State, C[n]);
+  });
+
+  [3, 2, 1].forEach((n) => {
+    let rState = 'pending';
+    if (step && step.device === 'ROUTER') {
+      rState = step.layer === n ? 'active' : 'done';
+    } else if (step && step.id > 12) {
+      rState = 'done';
+    }
+    routerStack.sprites[n].userData.setStyle(rState, C[n]);
   });
 }
 
-function clear3DHighlights() {
-  Object.values(pc1Stack.spritesByLayer).forEach((entry) =>
-    entry.sprite.userData.setHighlight(false)
-  );
-  Object.values(pc2Stack.spritesByLayer).forEach((entry) =>
-    entry.sprite.userData.setHighlight(false)
-  );
-  routerLayerRed.userData.setHighlight(false);
-  routerLayerEnlace.userData.setHighlight(false);
+function updateOverlayUI(step) {
+  const total = window.OSI_STEPS.length;
+  const currentNum = step ? step.id : 0;
+  progressFill.style.width = `${(currentNum / total) * 100}%`;
+  progressLabel.textContent = `Paso ${currentNum} / ${total}`;
 
-  router.routerMat.emissive.setHex(0x0f172a);
-  router.routerMat.emissiveIntensity = 0.25;
+  if (!step) return;
+
+  const color = window.OSI_CONFIG.colors[step.layer];
+  badgeDevice.textContent = step.device;
+  badgePhase.textContent = step.phaseLabel;
+  badgeLayer.textContent = `Capa ${step.layer} — ${window.OSI_CONFIG.layerNames[step.layer]}`;
+  badgeLayer.style.setProperty('--layer-color', color);
+
+  stepTitleEl.textContent = `${step.id}. ${step.title}`;
+  stepDescEl.textContent = step.description;
+  stepIoEl.innerHTML = `<span><strong>Entrada:</strong> ${step.input}</span><span><strong>Salida:</strong> ${step.output}</span>`;
+
+  packetStructureEl.innerHTML = step.structure
+    .map((part) => `<span class="pkt-block pkt-${part}">${part}</span>`)
+    .join('');
+
+  techFieldsEl.innerHTML = step.techFields
+    .map(([k, v]) => `<span><strong>${k}:</strong> ${v}</span>`)
+    .join('');
+}
+
+function updatePlayButtonLabel() {
+  if (sim.state === 'PLAYING') {
+    btnPlay.textContent = '❚❚ Pausar';
+  } else if (sim.state === 'PAUSED') {
+    btnPlay.textContent = '▶ Continuar';
+  } else {
+    btnPlay.textContent = '▶ Iniciar';
+  }
+}
+
+function goToStep(index, autoPlay = true) {
+  const clamped = Math.max(0, Math.min(window.OSI_STEPS.length - 1, index));
+  sim.stepIndex = clamped;
+  sim.stepElapsed = 0;
+  sim.state = autoPlay ? 'PLAYING' : 'PAUSED';
+  summaryModal.classList.add('hidden');
+
+  const step = window.OSI_STEPS[sim.stepIndex];
+  updateOverlayUI(step);
+  updateLayerIndicators(step);
+  updatePlayButtonLabel();
+}
+
+function resetSimulation() {
+  sim.state = 'IDLE';
+  sim.stepIndex = -1;
+  sim.stepElapsed = 0;
+  sim.pausedByMarkerLoss = false;
+  dataPacket.hide();
+  txAnimator.hide();
+  summaryModal.classList.add('hidden');
+
   cablePC1Router.material.emissive.setHex(0x000000);
   cableRouterPC2.material.emissive.setHex(0x000000);
+  router.routerMat.emissive.setHex(0x0f172a);
+  pc1.screenMat.emissiveIntensity = 0.55;
+  pc2.screenMat.emissiveIntensity = 0.55;
+
+  updateLayerIndicators(null);
+  updateOverlayUI(null);
+  stepTitleEl.textContent = 'Presiona "Iniciar" para comenzar el viaje de "Hola"';
+  stepDescEl.textContent =
+    'Observa paso a paso cómo se encapsula, enruta y desencapsula un mensaje entre PC1 y PC2.';
+  stepIoEl.innerHTML = '';
+  packetStructureEl.innerHTML = '<span class="pkt-block pkt-DATOS">DATOS</span>';
+  techFieldsEl.innerHTML = '';
+  updatePlayButtonLabel();
 }
 
-function startAnimation() {
-  animState.running = true;
-  animState.stepIndex = 0;
-  animState.stepElapsed = 0;
-
-  packetGroup.visible = true;
-  pc1Stack.group.visible = true;
-  pc2Stack.group.visible = false;
-  routerOsiGroup.visible = false;
-
-  successBanner.classList.add('hidden');
-  btnAnimate.textContent = 'Reiniciar animación';
-  applyStepVisuals(TIMELINE_STEPS[0], 0);
-}
-
-function applyStepVisuals(step, progress) {
-  statusText.textContent = step.message;
-  highlightHudLayer(step.layerId);
-  clear3DHighlights();
-
-  if (step.color) {
-    setPacketColor(step.color);
+// Eventos de botones de simulación
+btnPlay.addEventListener('click', () => {
+  if (sim.state === 'IDLE' || sim.state === 'COMPLETED') {
+    goToStep(0, true);
+  } else if (sim.state === 'PLAYING') {
+    sim.state = 'PAUSED';
+    updatePlayButtonLabel();
+  } else if (sim.state === 'PAUSED') {
+    // Si estaba pausado al final de un paso en modo guiado, avanza al siguiente
+    const current = window.OSI_STEPS[sim.stepIndex];
+    if (sim.guidedMode && current && sim.stepElapsed >= current.duration) {
+      if (sim.stepIndex < window.OSI_STEPS.length - 1) {
+        goToStep(sim.stepIndex + 1, true);
+        return;
+      }
+    }
+    sim.state = 'PLAYING';
+    updatePlayButtonLabel();
   }
+});
 
-  switch (step.type) {
-    case 'spawn': {
-      pc1Stack.group.visible = true;
-      const topY = pc1Stack.spritesByLayer.Aplicacion.worldLocalY;
-      packetGroup.position.set(POS_PC1.x, topY + 0.08, POS_PC1.z);
-      break;
-    }
+btnNext.addEventListener('click', () => {
+  if (sim.stepIndex < window.OSI_STEPS.length - 1) {
+    goToStep(sim.stepIndex + 1, true);
+  }
+});
 
-    case 'pc1_down': {
-      pc1Stack.group.visible = true;
-      const entry = pc1Stack.spritesByLayer[step.layerId];
-      entry.sprite.userData.setHighlight(true, entry.color);
+btnPrev.addEventListener('click', () => {
+  if (sim.stepIndex > 0) {
+    goToStep(sim.stepIndex - 1, true);
+  }
+});
 
-      const targetPos = new THREE.Vector3(
-        POS_PC1.x - 0.16,
-        entry.worldLocalY,
-        POS_PC1.z + 0.1
-      );
-      packetGroup.position.lerp(targetPos, Math.min(1, progress * 3 + 0.2));
-      break;
-    }
+btnReset.addEventListener('click', resetSimulation);
+btnCloseSummary.addEventListener('click', () => summaryModal.classList.add('hidden'));
+btnRepeatSummary.addEventListener('click', () => goToStep(0, true));
 
-    case 'travel_to_router': {
-      pc1Stack.group.visible = false;
-      cablePC1Router.material.emissive.setHex(0x38bdf8);
-      cablePC1Router.material.emissiveIntensity = 0.7;
+btnMode.addEventListener('click', () => {
+  sim.guidedMode = !sim.guidedMode;
+  btnMode.textContent = sim.guidedMode ? 'Modo: Guiado' : 'Modo: Automático';
+  btnMode.classList.toggle('active-mode', sim.guidedMode);
+});
 
-      const point = cablePC1Router.curve.getPoint(progress);
-      packetGroup.position.set(point.x, point.y + 0.07, point.z);
-      break;
-    }
+speedSelect.addEventListener('change', () => {
+  sim.speed = parseFloat(speedSelect.value);
+});
 
-    case 'router_enlace': {
-      routerOsiGroup.visible = true;
-      routerLayerEnlace.userData.setHighlight(true, '#3b82f6');
-      router.routerMat.emissive.setHex(0x2563eb);
-      router.routerMat.emissiveIntensity = 0.8;
+// Alternar entre cámara AR y Vista 3D sin cámara
+function setViewMode(preview) {
+  isPreviewMode = preview;
+  if (isPreviewMode) {
+    previewRoot.add(networkGroup);
+    networkGroup.position.set(0, 0, 0);
+    networkGroup.rotation.set(0, 0, 0);
+    previewRoot.visible = true;
+    if (arToolkitSource.domElement) arToolkitSource.domElement.style.display = 'none';
 
-      packetGroup.position.set(POS_ROUTER.x, POS_ROUTER.y + 0.76, POS_ROUTER.z);
-      break;
-    }
+    document.body.classList.add('preview-3d');
+    scene.background = new THREE.Color(0x0d1117);
+    renderer.setClearColor(0x0d1117, 1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.marginLeft = '0px';
+    renderer.domElement.style.marginTop = '0px';
 
-    case 'router_red': {
-      routerOsiGroup.visible = true;
-      routerLayerRed.userData.setHighlight(true, '#06b6d4');
-      router.routerMat.emissive.setHex(0x06b6d4);
-      router.routerMat.emissiveIntensity = 0.85;
+    previewCamera.aspect = window.innerWidth / window.innerHeight;
+    previewCamera.updateProjectionMatrix();
+    orbitControls.enabled = true;
 
-      packetGroup.position.set(POS_ROUTER.x, POS_ROUTER.y + 0.82, POS_ROUTER.z);
-      break;
-    }
+    markerBadge.textContent = 'Vista 3D (Sin cámara)';
+    markerBadge.classList.remove('searching');
+    markerBadge.classList.add('found');
+    btnToggleView.textContent = 'Volver a cámara AR';
+    btnToggleView.classList.add('active-mode');
+  } else {
+    markerRoot.add(networkGroup);
+    networkGroup.position.set(0, 0, 0);
+    networkGroup.rotation.set(0, 0, 0);
+    previewRoot.visible = false;
+    if (arToolkitSource.domElement) arToolkitSource.domElement.style.display = '';
 
-    case 'travel_to_pc2': {
-      routerOsiGroup.visible = false;
-      cableRouterPC2.material.emissive.setHex(0x38bdf8);
-      cableRouterPC2.material.emissiveIntensity = 0.7;
+    document.body.classList.remove('preview-3d');
+    scene.background = null;
+    renderer.setClearColor(new THREE.Color('lightgrey'), 0);
+    orbitControls.enabled = false;
 
-      const point = cableRouterPC2.curve.getPoint(progress);
-      packetGroup.position.set(point.x, point.y + 0.07, point.z);
-      break;
-    }
-
-    case 'pc2_up': {
-      pc2Stack.group.visible = true;
-      const entry = pc2Stack.spritesByLayer[step.layerId];
-      entry.sprite.userData.setHighlight(true, entry.color);
-
-      const targetPos = new THREE.Vector3(
-        POS_PC2.x + 0.16,
-        entry.worldLocalY,
-        POS_PC2.z + 0.1
-      );
-      packetGroup.position.lerp(targetPos, Math.min(1, progress * 3 + 0.2));
-      break;
-    }
-
-    case 'done': {
-      pc2Stack.group.visible = true;
-      const topEntry = pc2Stack.spritesByLayer.Aplicacion;
-      topEntry.sprite.userData.setHighlight(true, '#22c55e');
-
-      packetGroup.position.set(POS_PC2.x, topEntry.worldLocalY + 0.08, POS_PC2.z);
-      successBanner.classList.remove('hidden');
-      animState.running = false;
-      break;
-    }
+    btnToggleView.textContent = 'Vista 3D (Sin cámara)';
+    btnToggleView.classList.remove('active-mode');
+    onResize();
   }
 }
 
-btnAnimate.addEventListener('click', startAnimation);
+btnToggleView.addEventListener('click', () => setViewMode(!isPreviewMode));
 
 /* ============================================================================
- * 12. LOOP PRINCIPAL DE RENDER Y TRACKING AR
+ * 8. LOOP PRINCIPAL DE RENDER Y ANIMACIÓN
  * ============================================================================ */
 const clock = new THREE.Clock();
 
@@ -839,59 +677,95 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.getElapsedTime();
 
-  // En modo AR actualizamos tracking del marcador; en Vista 3D actualizamos OrbitControls
+  // Tracking AR o controles orbitales
   if (isPreviewMode) {
     orbitControls.update();
+    if (sim.pausedByMarkerLoss) {
+      sim.pausedByMarkerLoss = false;
+      sim.state = 'PLAYING';
+      updatePlayButtonLabel();
+    }
   } else {
     if (arToolkitSource.ready !== false) {
       arToolkitContext.update(arToolkitSource.domElement);
     }
 
-    // Indicador visual en pantalla de si el marcador está siendo detectado
     if (markerRoot.visible) {
       markerBadge.textContent = 'Marcador detectado';
       markerBadge.classList.remove('searching');
       markerBadge.classList.add('found');
+      if (sim.pausedByMarkerLoss) {
+        sim.pausedByMarkerLoss = false;
+        sim.state = 'PLAYING';
+        updatePlayButtonLabel();
+      }
     } else {
       markerBadge.textContent = 'Buscando marcador HIRO...';
       markerBadge.classList.remove('found');
       markerBadge.classList.add('searching');
+      // Pausa automática en AR si se pierde el marcador, conservando el estado
+      if (sim.state === 'PLAYING') {
+        sim.state = 'PAUSED';
+        sim.pausedByMarkerLoss = true;
+        updatePlayButtonLabel();
+      }
     }
   }
 
-  // Parpadeo suave de los LEDs del router
-  const isRouterActive =
-    animState.running &&
-    (TIMELINE_STEPS[animState.stepIndex]?.type === 'router_enlace' ||
-      TIMELINE_STEPS[animState.stepIndex]?.type === 'router_red');
-  const blinkSpeed = isRouterActive ? 10 : 3.2;
-
+  // Parpadeo de LEDs del Router
+  const activeStep = sim.stepIndex >= 0 ? window.OSI_STEPS[sim.stepIndex] : null;
+  const routerBusy = activeStep && activeStep.device === 'ROUTER';
   router.leds.forEach((led) => {
-    const pulse = 0.45 + 0.55 * Math.sin(elapsed * blinkSpeed + led.phase);
-    led.mat.emissiveIntensity = pulse * (isRouterActive ? 1.8 : 1.0);
+    const pulse = 0.45 + 0.55 * Math.sin(elapsed * (routerBusy ? 10 : 3.2) + led.phase);
+    led.mat.emissiveIntensity = pulse * (routerBusy ? 1.8 : 1.0);
   });
 
-  // Pulso del efecto glow del paquete
-  if (packetGroup.visible) {
-    packetGlow.scale.setScalar(1 + 0.14 * Math.sin(elapsed * 6));
-  }
+  // Actualización de la simulación OSI
+  if (activeStep) {
+    if (sim.state === 'PLAYING') {
+      sim.stepElapsed += delta * sim.speed;
+    }
+    const progress = Math.min(1, sim.stepElapsed / activeStep.duration);
 
-  // Avance de la animación OSI
-  if (animState.running) {
-    const currentStep = TIMELINE_STEPS[animState.stepIndex];
-    animState.stepElapsed += delta;
-    const progress = Math.min(animState.stepElapsed / currentStep.duration, 1);
+    // Resaltado de dispositivos y cables activos
+    pc1.screenMat.emissiveIntensity = activeStep.device === 'PC1' ? 1.4 : 0.45;
+    pc2.screenMat.emissiveIntensity = activeStep.device === 'PC2' ? 1.4 : 0.45;
+    router.routerMat.emissive.setHex(routerBusy ? 0x06b6d4 : 0x0f172a);
+    router.routerMat.emissiveIntensity = routerBusy ? 0.75 : 0.25;
 
-    applyStepVisuals(currentStep, progress);
+    cablePC1Router.material.emissive.setHex(
+      activeStep.animType === 'tx_pc1_to_router' ? 0x06b6d4 : 0x000000
+    );
+    cablePC1Router.material.emissiveIntensity = 0.8;
+    cableRouterPC2.material.emissive.setHex(
+      activeStep.animType === 'tx_router_to_pc2' ? 0x06b6d4 : 0x000000
+    );
+    cableRouterPC2.material.emissiveIntensity = 0.8;
 
-    if (animState.stepElapsed >= currentStep.duration) {
-      animState.stepIndex += 1;
-      animState.stepElapsed = 0;
+    // Posición y transformación del paquete 3D
+    dataPacket.setPosition(getAnchorForDevice(activeStep.device));
+    dataPacket.applyStep(activeStep, progress, elapsed);
 
-      if (animState.stepIndex < TIMELINE_STEPS.length) {
-        applyStepVisuals(TIMELINE_STEPS[animState.stepIndex], 0);
+    // Pulsos físicos por cable
+    if (activeStep.animType === 'tx_pc1_to_router') {
+      txAnimator.updateOnCurve(cablePC1Router.curve, progress);
+    } else if (activeStep.animType === 'tx_router_to_pc2') {
+      txAnimator.updateOnCurve(cableRouterPC2.curve, progress);
+    } else {
+      txAnimator.hide();
+    }
+
+    // Fin del paso actual
+    if (sim.state === 'PLAYING' && sim.stepElapsed >= activeStep.duration) {
+      if (sim.stepIndex === window.OSI_STEPS.length - 1) {
+        sim.state = 'COMPLETED';
+        updatePlayButtonLabel();
+        summaryModal.classList.remove('hidden');
+      } else if (sim.guidedMode) {
+        sim.state = 'PAUSED';
+        updatePlayButtonLabel();
       } else {
-        animState.running = false;
+        goToStep(sim.stepIndex + 1, true);
       }
     }
   }

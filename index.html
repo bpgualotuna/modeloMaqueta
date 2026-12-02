@@ -6,81 +6,157 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, user-scalable=no"
     />
-    <title>Visualización Modelo OSI - WebAR (Marcador)</title>
+    <title>Visualización Modelo OSI - WebAR</title>
     <link rel="stylesheet" href="./style.css" />
 
-    <!-- Three.js + OrbitControls + AR.js (tracking por marcador HIRO compatible con Android Chrome e iOS Safari) -->
+    <!-- Three.js + OrbitControls + AR.js (tracking por marcador HIRO) -->
     <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/three.js/build/ar-threex.js"></script>
   </head>
   <body>
-    <!-- Interfaz superpuesta sobre la cámara AR -->
+    <!-- Interfaz superpuesta sobre la cámara AR o la Vista 3D -->
     <div id="ui-overlay">
+      <!-- Encabezado superior -->
       <header class="top-bar">
         <div class="top-bar-row">
-          <h1>Visualización Modelo OSI - WebAR</h1>
+          <h1>Modelo OSI Interactivo - WebAR</h1>
           <span id="marker-badge" class="marker-badge searching">
             Buscando marcador HIRO...
           </span>
         </div>
-        <p id="status-text" class="status-text">
-          Apunta la cámara al marcador HIRO sobre la maqueta y presiona "Iniciar animación".
-        </p>
+        <div class="progress-wrap">
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <span id="progress-label" class="progress-label">Paso 0 / 19</span>
+        </div>
       </header>
 
       <!-- Panel lateral compacto con las 7 capas del modelo OSI -->
       <aside class="osi-panel" aria-label="Capas del modelo OSI">
         <div class="osi-panel-title">Capas OSI</div>
         <ul id="osi-list" class="osi-list">
-          <li data-layer="Aplicacion"><span class="layer-num">7</span> Aplicación</li>
-          <li data-layer="Presentacion"><span class="layer-num">6</span> Presentación</li>
-          <li data-layer="Sesion"><span class="layer-num">5</span> Sesión</li>
-          <li data-layer="Transporte"><span class="layer-num">4</span> Transporte</li>
-          <li data-layer="Red"><span class="layer-num">3</span> Red</li>
-          <li data-layer="Enlace"><span class="layer-num">2</span> Enlace</li>
-          <li data-layer="Fisica"><span class="layer-num">1</span> Física</li>
+          <li data-layer="7"><span class="layer-num">7</span> Aplicación</li>
+          <li data-layer="6"><span class="layer-num">6</span> Presentación</li>
+          <li data-layer="5"><span class="layer-num">5</span> Sesión</li>
+          <li data-layer="4"><span class="layer-num">4</span> Transporte</li>
+          <li data-layer="3"><span class="layer-num">3</span> Red</li>
+          <li data-layer="2"><span class="layer-num">2</span> Enlace</li>
+          <li data-layer="1"><span class="layer-num">1</span> Física</li>
         </ul>
       </aside>
 
-      <!-- Mensaje final cuando el paquete llega a PC2 -->
-      <div id="success-banner" class="success-banner hidden" role="status">
-        Mensaje recibido correctamente
+      <!-- Pantalla de resultado final (Paso 19 completado) -->
+      <section id="summary-modal" class="summary-modal hidden" aria-label="Resumen de transmisión">
+        <div class="summary-card">
+          <div class="summary-header">
+            <h2>Transmisión completada ✓</h2>
+            <button id="btn-close-summary" class="btn-icon" type="button" aria-label="Cerrar">
+              ✕
+            </button>
+          </div>
+          <div class="summary-grid">
+            <div><strong>Mensaje enviado:</strong> "Hola"</div>
+            <div><strong>Mensaje recibido:</strong> "Hola"</div>
+            <div><strong>Recorrido:</strong> PC1 → Router → PC2</div>
+            <div><strong>Etapas totales:</strong> 19 / 19</div>
+            <div><strong>IP origen → destino:</strong> 192.168.1.10 → 192.168.2.20</div>
+            <div><strong>TTL inicial → final:</strong> 64 → 63</div>
+          </div>
+          <div class="summary-compare">
+            <div class="compare-box">
+              <div class="compare-title">Enlace 1: PC1 → Router (Red 1)</div>
+              <div>MAC origen: <code>02:00:00:00:01:10</code></div>
+              <div>MAC destino: <code>02:00:00:00:01:01</code></div>
+            </div>
+            <div class="compare-box">
+              <div class="compare-title">Enlace 2: Router → PC2 (Red 2)</div>
+              <div>MAC origen: <code>02:00:00:00:02:01</code></div>
+              <div>MAC destino: <code>02:00:00:00:02:20</code></div>
+            </div>
+          </div>
+          <p class="summary-note">
+            Las <strong>direcciones MAC cambiaron</strong> en cada enlace físico, mientras que las
+            <strong>direcciones IP de origen y destino permanecieron iguales</strong> de extremo a extremo.
+          </p>
+          <button id="btn-repeat-summary" class="btn-primary" type="button">
+            Repetir simulación
+          </button>
+        </div>
+      </section>
+
+      <!-- Zona inferior: panel didáctico dinámico + barra de controles -->
+      <div class="bottom-dock">
+        <section id="didactic-panel" class="didactic-panel" aria-live="polite">
+          <div class="didactic-meta">
+            <span id="badge-device" class="meta-pill">PC1</span>
+            <span id="badge-phase" class="meta-pill">Listo</span>
+            <span id="badge-layer" class="meta-pill layer-pill">Capa 7 — Aplicación</span>
+          </div>
+
+          <div class="didactic-main">
+            <div class="didactic-text">
+              <h2 id="step-title">Presiona "Iniciar" para comenzar el viaje de "Hola"</h2>
+              <p id="step-desc">
+                Observa paso a paso cómo se encapsula, enruta y desencapsula un mensaje entre PC1 y PC2.
+              </p>
+              <div id="step-io" class="step-io"></div>
+            </div>
+
+            <div class="didactic-visual">
+              <div class="visual-label">Estructura del dato</div>
+              <div id="packet-structure" class="packet-structure">
+                <span class="pkt-block pkt-DATOS">DATOS</span>
+              </div>
+              <div id="tech-fields" class="tech-fields"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Barra de controles de simulación y modo -->
+        <footer class="controls-bar">
+          <div class="control-group">
+            <button id="btn-prev" class="btn-secondary" type="button" title="Paso anterior">
+              ◀ Ant
+            </button>
+            <button id="btn-play" class="btn-primary" type="button">
+              ▶ Iniciar
+            </button>
+            <button id="btn-next" class="btn-secondary" type="button" title="Siguiente paso">
+              Sig ▶
+            </button>
+            <button id="btn-reset" class="btn-secondary" type="button" title="Reiniciar">
+              ↺
+            </button>
+          </div>
+
+          <div class="control-group">
+            <button id="btn-mode" class="btn-secondary active-mode" type="button">
+              Modo: Guiado
+            </button>
+            <select id="speed-select" class="select-control" aria-label="Velocidad">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+            </select>
+            <button id="btn-toggle-view" class="btn-secondary" type="button">
+              Vista 3D (Sin cámara)
+            </button>
+            <label class="scale-control" for="scale-slider">
+              <span>Escala</span>
+              <input id="scale-slider" type="range" min="0.4" max="1.8" step="0.05" value="0.9" />
+            </label>
+            <a class="btn-secondary" href="./marcador-imprimir.html" target="_blank" rel="noopener">
+              Marcador
+            </a>
+          </div>
+        </footer>
       </div>
-
-      <!-- Controles inferiores -->
-      <footer class="controls-bar">
-        <button id="btn-animate" class="btn-primary" type="button">
-          Iniciar animación
-        </button>
-
-        <button id="btn-toggle-view" class="btn-secondary" type="button">
-          Vista 3D (Sin cámara)
-        </button>
-
-        <label class="scale-control" for="scale-slider">
-          <span>Escala</span>
-          <input
-            id="scale-slider"
-            type="range"
-            min="0.4"
-            max="1.8"
-            step="0.05"
-            value="0.9"
-          />
-        </label>
-
-        <a
-          class="btn-secondary"
-          href="./marcador-imprimir.html"
-          target="_blank"
-          rel="noopener"
-        >
-          Ver / Imprimir marcador
-        </a>
-      </footer>
     </div>
 
+    <script src="./osi-steps.js"></script>
+    <script src="./osi-visuals.js"></script>
     <script src="./main.js"></script>
   </body>
 </html>
