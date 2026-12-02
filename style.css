@@ -10,31 +10,23 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #0d1117;
+  background-color: transparent;
   color: #f0f6fc;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-#canvas-container {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-}
-
-/* Capa de interfaz sobre el canvas (compatible con WebXR dom-overlay) */
+/* Capa de interfaz sobre la cámara AR */
 #ui-overlay {
   position: fixed;
   inset: 0;
-  z-index: 10;
+  z-index: 20;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 16px;
+  padding: 14px;
 }
 
 /* Encabezado superior */
@@ -42,24 +34,51 @@ body {
   align-self: center;
   text-align: center;
   background: rgba(13, 17, 23, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(8px);
   border-radius: 12px;
-  padding: 10px 18px;
-  max-width: 620px;
+  padding: 10px 16px;
+  max-width: 640px;
   width: 100%;
 }
 
+.top-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .top-bar h1 {
-  font-size: clamp(1rem, 2.6vw, 1.35rem);
+  font-size: clamp(0.98rem, 2.5vw, 1.25rem);
   font-weight: 700;
-  letter-spacing: 0.2px;
   color: #ffffff;
 }
 
+.marker-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.marker-badge.searching {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+  border-color: rgba(234, 179, 8, 0.5);
+}
+
+.marker-badge.found {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.6);
+}
+
 .status-text {
-  margin-top: 4px;
-  font-size: clamp(0.78rem, 2vw, 0.92rem);
+  margin-top: 5px;
+  font-size: clamp(0.76rem, 2vw, 0.9rem);
   color: #9ecbff;
   min-height: 1.3em;
 }
@@ -67,23 +86,23 @@ body {
 /* Panel de las 7 capas OSI */
 .osi-panel {
   position: fixed;
-  right: 16px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   background: rgba(13, 17, 23, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(8px);
   border-radius: 12px;
   padding: 10px;
-  width: 158px;
+  width: 154px;
 }
 
 .osi-panel-title {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  color: #8b949e;
+  color: #94a3b8;
   margin-bottom: 8px;
   text-align: center;
 }
@@ -98,12 +117,12 @@ body {
 .osi-list li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
-  padding: 5px 8px;
+  gap: 7px;
+  font-size: 0.78rem;
+  padding: 5px 7px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #c9d1d9;
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
   border: 1px solid transparent;
   transition: background-color 0.25s ease, color 0.25s ease,
     border-color 0.25s ease, transform 0.25s ease;
@@ -116,18 +135,17 @@ body {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  font-size: 0.7rem;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
-/* Estado activo de la capa actual */
 .osi-list li.active {
-  background: rgba(56, 189, 248, 0.25);
+  background: rgba(56, 189, 248, 0.28);
   color: #ffffff;
   border-color: #38bdf8;
   transform: translateX(-3px);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
 }
 
 .osi-list li.active .layer-num {
@@ -143,7 +161,7 @@ body {
   border: 1px solid #4ade80;
   border-radius: 999px;
   padding: 10px 22px;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
   box-shadow: 0 8px 24px rgba(22, 163, 74, 0.4);
   transition: opacity 0.3s ease, transform 0.3s ease;
@@ -155,73 +173,67 @@ body {
   pointer-events: none;
 }
 
-/* Barra inferior de botones (con margen inferior para no tapar el ARButton de Three.js) */
+/* Barra inferior de controles */
 .controls-bar {
   display: flex;
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-bottom: 64px;
+  gap: 10px;
+  padding-bottom: 6px;
   pointer-events: auto;
 }
 
 .btn-primary {
   appearance: none;
-  border: 1px solid rgba(56, 189, 248, 0.6);
+  border: 1px solid rgba(56, 189, 248, 0.65);
   background: linear-gradient(135deg, #0284c7, #2563eb);
   color: #ffffff;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  padding: 12px 20px;
+  padding: 11px 18px;
   border-radius: 10px;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
-  transition: transform 0.15s ease, filter 0.2s ease;
 }
 
-.btn-primary:hover {
-  filter: brightness(1.1);
+.btn-secondary {
+  text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: 10px;
 }
 
-.btn-primary:active {
-  transform: scale(0.97);
-}
-
-/* Ajuste del botón ARButton generado por Three.js */
-#ar-button-container {
-  display: flex;
+.scale-control {
+  display: inline-flex;
   align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  color: #e2e8f0;
 }
 
-#ar-button-container button {
-  position: static !important;
-  bottom: auto !important;
-  left: auto !important;
-  transform: none !important;
-  width: auto !important;
-  min-width: 140px;
-  padding: 12px 18px !important;
-  border-radius: 10px !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  background: rgba(15, 23, 42, 0.85) !important;
-  color: #ffffff !important;
-  font-size: 0.92rem !important;
-  font-weight: 600 !important;
-  opacity: 1 !important;
-  cursor: pointer !important;
+.scale-control input[type="range"] {
+  width: 88px;
+  accent-color: #38bdf8;
 }
 
-/* Ajustes para pantallas pequeñas (celulares) */
 @media (max-width: 640px) {
   .osi-panel {
-    right: 10px;
-    width: 132px;
-    padding: 8px;
+    right: 8px;
+    width: 128px;
+    padding: 7px;
   }
 
   .osi-list li {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     padding: 4px 6px;
   }
 }

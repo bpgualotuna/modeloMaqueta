@@ -6,29 +6,25 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, user-scalable=no"
     />
-    <title>Visualización Modelo OSI - WebAR</title>
+    <title>Visualización Modelo OSI - WebAR (Marcador)</title>
     <link rel="stylesheet" href="./style.css" />
 
-    <!-- Import Map para cargar Three.js (r165) y sus addons como módulos ES6 -->
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
-        }
-      }
-    </script>
+    <!-- Three.js + AR.js (tracking por marcador HIRO compatible con Android Chrome e iOS Safari) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/three.js/build/ar-threex.js"></script>
   </head>
   <body>
-    <!-- Contenedor donde Three.js insertará el canvas 3D / WebXR -->
-    <div id="canvas-container"></div>
-
-    <!-- Interfaz superpuesta (también visible en modo AR gracias a dom-overlay) -->
+    <!-- Interfaz superpuesta sobre la cámara AR -->
     <div id="ui-overlay">
       <header class="top-bar">
-        <h1>Visualización Modelo OSI - WebAR</h1>
+        <div class="top-bar-row">
+          <h1>Visualización Modelo OSI - WebAR</h1>
+          <span id="marker-badge" class="marker-badge searching">
+            Buscando marcador HIRO...
+          </span>
+        </div>
         <p id="status-text" class="status-text">
-          Presiona "Iniciar animación" para ver el viaje del paquete de PC1 a PC2.
+          Apunta la cámara al marcador HIRO sobre la maqueta y presiona "Iniciar animación".
         </p>
       </header>
 
@@ -51,14 +47,35 @@
         Mensaje recibido correctamente
       </div>
 
-      <!-- Controles inferiores: botón de animación (ARButton se inserta en document.body) -->
+      <!-- Controles inferiores -->
       <footer class="controls-bar">
         <button id="btn-animate" class="btn-primary" type="button">
           Iniciar animación
         </button>
+
+        <label class="scale-control" for="scale-slider">
+          <span>Escala</span>
+          <input
+            id="scale-slider"
+            type="range"
+            min="0.4"
+            max="1.8"
+            step="0.05"
+            value="0.9"
+          />
+        </label>
+
+        <a
+          class="btn-secondary"
+          href="./marcador-imprimir.html"
+          target="_blank"
+          rel="noopener"
+        >
+          Ver / Imprimir marcador
+        </a>
       </footer>
     </div>
 
-    <script type="module" src="./main.js"></script>
+    <script src="./main.js"></script>
   </body>
 </html>
