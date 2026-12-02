@@ -109,8 +109,14 @@ function onResize() {
   if (isPreviewMode) return;
   arToolkitSource.onResizeElement();
   arToolkitSource.copyElementSizeTo(renderer.domElement);
-  // Mantiene el renderizado a resolución nítida del dispositivo
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  // CRÍTICO: copyElementSizeTo solo cambia el tamaño CSS del canvas, NO su buffer interno WebGL.
+  // Llamamos a renderer.setSize(cssW, cssH, false) para renderizar en alta resolución real (HiDPI).
+  const cssW = parseFloat(renderer.domElement.style.width) || window.innerWidth;
+  const cssH = parseFloat(renderer.domElement.style.height) || window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(cssW, cssH, false);
+
   if (arToolkitContext.arController !== null) {
     arToolkitSource.copyElementSizeTo(arToolkitContext.arController.canvas);
   }
@@ -141,6 +147,7 @@ const arToolkitContext = new THREEx.ArToolkitContext({
 
 arToolkitContext.init(() => {
   camera.projectionMatrix.copy(arToolkitContext.getProjectionMatrix());
+  onResize();
 });
 
 const markerRoot = new THREE.Group();
@@ -245,9 +252,9 @@ function createTextSprite(text, options = {}) {
 
   draw(bgColor, borderColor, textColor);
   const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = false;
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
   );
@@ -257,9 +264,9 @@ function createTextSprite(text, options = {}) {
     if (state === 'active') {
       draw(accentColor, '#ffffff', '#0b1120');
     } else if (state === 'done') {
-      draw('rgba(30, 41, 59, 0.8)', accentColor, '#e2e8f0');
+      draw('rgba(15, 23, 42, 0.9)', accentColor, '#f8fafc');
     } else {
-      draw('rgba(15, 23, 42, 0.55)', 'rgba(148, 163, 184, 0.28)', '#94a3b8');
+      draw('rgba(15, 23, 42, 0.78)', 'rgba(148, 163, 184, 0.5)', '#e2e8f0');
     }
     texture.needsUpdate = true;
   };
