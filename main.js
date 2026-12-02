@@ -69,6 +69,7 @@ const OSI_LAYERS = [
  * 2. REFERENCIAS AL DOM
  * ============================================================================ */
 const btnAnimate = document.getElementById('btn-animate');
+const btnToggleView = document.getElementById('btn-toggle-view');
 const scaleSlider = document.getElementById('scale-slider');
 const statusText = document.getElementById('status-text');
 const markerBadge = document.getElementById('marker-badge');
@@ -109,6 +110,7 @@ const arToolkitSource = new THREEx.ArToolkitSource({
 });
 
 function onResize() {
+  if (typeof isPreviewMode !== 'undefined' && isPreviewMode) return;
   arToolkitSource.onResizeElement();
   arToolkitSource.copyElementSizeTo(renderer.domElement);
   if (arToolkitContext.arController !== null) {
@@ -141,7 +143,7 @@ arToolkitContext.init(() => {
   console.log('[AR.js] Contexto AR listo.');
 });
 
-// Grupo raíz anclado al marcador HIRO
+// Grupo raíz anclado al marcador HIRO (modo AR principal)
 const markerRoot = new THREE.Group();
 scene.add(markerRoot);
 
@@ -149,6 +151,99 @@ new THREEx.ArMarkerControls(arToolkitContext, markerRoot, {
   type: 'pattern',
   patternUrl:
     'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/data/patt.hiro'
+});
+
+/* ============================================================================
+ * 4.1 MODO VISTA 3D SIN CÁMARA (PARA AFINAR ANIMACIÓN EN PC)
+ * ============================================================================ */
+let isPreviewMode = false;
+
+const previewCamera = new THREE.PerspectiveCamera(
+  50,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  100
+);
+previewCamera.position.set(0, 2.35, 3.85);
+
+const orbitControls = new THREE.OrbitControls(previewCamera, renderer.domElement);
+orbitControls.enableDamping = true;
+orbitControls.target.set(0, 0.25, 0.45);
+orbitControls.enabled = false;
+
+// Grupo raíz exclusivo para la vista 3D sin cámara (con cuadrícula de referencia)
+const previewRoot = new THREE.Group();
+previewRoot.visible = false;
+const previewGrid = new THREE.GridHelper(5, 20, 0x334155, 0x1e293b);
+previewGrid.position.set(0, -0.35, 0.5);
+previewRoot.add(previewGrid);
+scene.add(previewRoot);
+
+function setViewMode(preview) {
+  isPreviewMode = preview;
+
+  if (isPreviewMode) {
+    // Pasamos la red al grupo de vista 3D y ocultamos el video de la cámara
+    previewRoot.add(networkGroup);
+    networkGroup.position.set(0, 0, 0);
+    networkGroup.rotation.set(0, 0, 0);
+    previewRoot.visible = true;
+
+    if (arToolkitSource.domElement) {
+      arToolkitSource.domElement.style.display = 'none';
+    }
+
+    document.body.classList.add('preview-3d');
+    scene.background = new THREE.Color(0x0d1117);
+    renderer.setClearColor(0x0d1117, 1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.marginLeft = '0px';
+    renderer.domElement.style.marginTop = '0px';
+
+    previewCamera.aspect = window.innerWidth / window.innerHeight;
+    previewCamera.updateProjectionMatrix();
+    orbitControls.enabled = true;
+
+    markerBadge.textContent = 'Vista 3D (Sin cámara)';
+    markerBadge.classList.remove('searching');
+    markerBadge.classList.add('found');
+
+    btnToggleView.textContent = 'Volver a cámara AR';
+    btnToggleView.classList.add('active-mode');
+  } else {
+    // Regresamos la red al marcador HIRO y mostramos de nuevo la cámara
+    markerRoot.add(networkGroup);
+    networkGroup.position.set(0, 0, 0);
+    networkGroup.rotation.set(0, 0, 0);
+    previewRoot.visible = false;
+
+    if (arToolkitSource.domElement) {
+      arToolkitSource.domElement.style.display = '';
+    }
+
+    document.body.classList.remove('preview-3d');
+    scene.background = null;
+    renderer.setClearColor(new THREE.Color('lightgrey'), 0);
+    orbitControls.enabled = false;
+
+    btnToggleView.textContent = 'Vista 3D (Sin cámara)';
+    btnToggleView.classList.remove('active-mode');
+    onResize();
+  }
+}
+
+btnToggleView.addEventListener('click', () => {
+  setViewMode(!isPreviewMode);
+});
+
+window.addEventListener('resize', () => {
+  previewCamera.aspect = window.innerWidth / window.innerHeight;
+  previewCamera.updateProjectionMatrix();
+  if (isPreviewMode) {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
 });
 
 /* ============================================================================
@@ -744,20 +839,24 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.getElapsedTime();
 
-  // Actualiza el tracking del marcador HIRO en cada frame
-  if (arToolkitSource.ready !== false) {
-    arToolkitContext.update(arToolkitSource.domElement);
-  }
-
-  // Indicador visual en pantalla de si el marcador está siendo detectado
-  if (markerRoot.visible) {
-    markerBadge.textContent = 'Marcador detectado';
-    markerBadge.classList.remove('searching');
-    markerBadge.classList.add('found');
+  // En modo AR actualizamos tracking del marcador; en Vista 3D actualizamos OrbitControls
+  if (isPreviewMode) {
+    orbitControls.update();
   } else {
-    markerBadge.textContent = 'Buscando marcador HIRO...';
-    markerBadge.classList.remove('found');
-    markerBadge.classList.add('searching');
+    if (arToolkitSource.ready !== false) {
+      arToolkitContext.update(arToolkitSource.domElement);
+    }
+
+    // Indicador visual en pantalla de si el marcador está siendo detectado
+    if (markerRoot.visible) {
+      markerBadge.textContent = 'Marcador detectado';
+      markerBadge.classList.remove('searching');
+      markerBadge.classList.add('found');
+    } else {
+      markerBadge.textContent = 'Buscando marcador HIRO...';
+      markerBadge.classList.remove('found');
+      markerBadge.classList.add('searching');
+    }
   }
 
   // Parpadeo suave de los LEDs del router
@@ -797,7 +896,7 @@ function animate() {
     }
   }
 
-  renderer.render(scene, camera);
+  renderer.render(scene, isPreviewMode ? previewCamera : camera);
 }
 
 animate();
