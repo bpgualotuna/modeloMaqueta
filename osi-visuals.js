@@ -14,13 +14,18 @@
     return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   }
 
-  // Utilidad para crear un Sprite con texto multilínea en CanvasTexture
+  // Utilidad para crear un Sprite con texto multilínea nítido (2x resolución)
   function createCardSprite(width, height, scaleX, scaleY) {
+    const dpr = 2;
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
     const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
     const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
 
     const material = new THREE.SpriteMaterial({
       map: texture,
@@ -108,12 +113,13 @@
     );
     group.add(edges);
 
-    // Etiqueta del bloque
+    // Etiqueta del bloque en alta nitidez (2x)
     const labelCanvas = document.createElement('canvas');
-    labelCanvas.width = 220;
-    labelCanvas.height = 64;
+    labelCanvas.width = 440;
+    labelCanvas.height = 128;
     const ctx = labelCanvas.getContext('2d');
-    ctx.fillStyle = 'rgba(13, 17, 23, 0.82)';
+    ctx.scale(2, 2);
+    ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
     ctx.fillRect(6, 6, 208, 52);
     ctx.strokeStyle = colorHex;
     ctx.lineWidth = 4;
@@ -125,6 +131,9 @@
     ctx.fillText(name, 110, 33);
 
     const labelTex = new THREE.CanvasTexture(labelCanvas);
+    labelTex.minFilter = THREE.LinearFilter;
+    labelTex.magFilter = THREE.LinearFilter;
+    labelTex.generateMipmaps = false;
     const labelSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: labelTex, transparent: true, depthTest: false })
     );

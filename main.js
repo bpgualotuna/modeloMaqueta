@@ -24,6 +24,7 @@ const btnReset = document.getElementById('btn-reset');
 const btnMode = document.getElementById('btn-mode');
 const speedSelect = document.getElementById('speed-select');
 const btnToggleView = document.getElementById('btn-toggle-view');
+const btnLockAr = document.getElementById('btn-lock-ar');
 const scaleSlider = document.getElementById('scale-slider');
 
 const markerBadge = document.getElementById('marker-badge');
@@ -91,13 +92,25 @@ scene.add(dirLight);
  * 3. CONFIGURACIÓN DE AR.js (CÁMARA + MARCADOR HIRO) Y VISTA 3D SIN CÁMARA
  * ============================================================================ */
 let isPreviewMode = false;
+let isModelLocked = false;
+let lastMarkerSeenTime = 0;
+let hasSeenMarkerOnce = false;
+const MARKER_GRACE_MS = 2000; // Mantiene el modelo visible 2s si se pierde el marcador brevemente
 
-const arToolkitSource = new THREEx.ArToolkitSource({ sourceType: 'webcam' });
+const arToolkitSource = new THREEx.ArToolkitSource({
+  sourceType: 'webcam',
+  sourceWidth: 1280,
+  sourceHeight: 720,
+  displayWidth: window.innerWidth,
+  displayHeight: window.innerHeight
+});
 
 function onResize() {
   if (isPreviewMode) return;
   arToolkitSource.onResizeElement();
   arToolkitSource.copyElementSizeTo(renderer.domElement);
+  // Mantiene el renderizado a resolución nítida del dispositivo
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   if (arToolkitContext.arController !== null) {
     arToolkitSource.copyElementSizeTo(arToolkitContext.arController.canvas);
   }
@@ -136,8 +149,17 @@ scene.add(markerRoot);
 new THREEx.ArMarkerControls(arToolkitContext, markerRoot, {
   type: 'pattern',
   patternUrl:
-    'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/data/patt.hiro'
+    'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/data/patt.hiro',
+  smooth: true,
+  smoothCount: 10,
+  smoothTolerance: 0.01,
+  smoothThreshold: 5
 });
+
+// Grupo suavizado y persistente en AR (evita parpadeos y desapariciones bruscas)
+const smoothedGroup = new THREE.Group();
+smoothedGroup.visible = false;
+scene.add(smoothedGroup);
 
 // Cámara y grupo para Vista 3D sin cámara
 const previewCamera = new THREE.PerspectiveCamera(
@@ -165,7 +187,7 @@ scene.add(previewRoot);
  * ============================================================================ */
 const networkGroup = new THREE.Group();
 networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
-markerRoot.add(networkGroup);
+smoothedGroup.add(networkGroup);
 
 scaleSlider.addEventListener('input', () => {
   networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
@@ -182,10 +204,12 @@ function createTextSprite(text, options = {}) {
     scale = [0.75, 0.16]
   } = options;
 
+  const dpr = 2;
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
   const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
 
   function draw(currentBg, currentBorder, currentTextColor) {
     ctx.clearRect(0, 0, width, height);
@@ -221,6 +245,9 @@ function createTextSprite(text, options = {}) {
 
   draw(bgColor, borderColor, textColor);
   const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
   );
@@ -668,7 +695,7 @@ function setViewMode(preview) {
     btnToggleView.textContent = 'Volver a cámara AR';
     btnToggleView.classList.add('active-mode');
   } else {
-    markerRoot.add(networkGroup);
+    smoothedGroup.add(networkGroup);
     networkGroup.position.set(0, 0, 0);
     networkGroup.rotation.set(0, 0, 0);
     previewRoot.visible = false;
@@ -687,6 +714,15 @@ function setViewMode(preview) {
 
 btnToggleView.addEventListener('click', () => setViewMode(!isPreviewMode));
 
+if (btnLockAr) {
+  btnLockAr.addEventListener('click', () => {
+    if (!hasSeenMarkerOnce && !isModelLocked) return;
+    isModelLocked = !isModelLocked;
+    btnLockAr.textContent = isModelLocked ? 'Desfijar modelo' : 'Fijar modelo';
+    btnLockAr.classList.toggle('active-mode', isModelLocked);
+  });
+}
+
 /* ============================================================================
  * 8. LOOP PRINCIPAL DE RENDER Y ANIMACIÓN
  * ============================================================================ */
@@ -698,7 +734,7 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.getElapsedTime();
 
-  // Tracking AR o controles orbitales
+  // Tracking AR suavizado + persistencia de 2s + opción Fijar modelo
   if (isPreviewMode) {
     orbitControls.update();
     if (sim.pausedByMarkerLoss) {
@@ -711,7 +747,33 @@ function animate() {
       arToolkitContext.update(arToolkitSource.domElement);
     }
 
-    if (markerRoot.visible) {
+    const now = performance.now();
+
+    if (isModelLocked && hasSeenMarkerOnce) {
+      smoothedGroup.visible = true;
+      markerBadge.textContent = 'Modelo fijado';
+      markerBadge.classList.remove('searching');
+      markerBadge.classList.add('found');
+      if (sim.pausedByMarkerLoss) {
+        sim.pausedByMarkerLoss = false;
+        sim.state = 'PLAYING';
+        updatePlayButtonLabel();
+      }
+    } else if (markerRoot.visible) {
+      lastMarkerSeenTime = now;
+      if (!hasSeenMarkerOnce) {
+        smoothedGroup.position.copy(markerRoot.position);
+        smoothedGroup.quaternion.copy(markerRoot.quaternion);
+        smoothedGroup.scale.copy(markerRoot.scale);
+        hasSeenMarkerOnce = true;
+      } else {
+        // Interpolación suave para eliminar temblor de la cámara
+        smoothedGroup.position.lerp(markerRoot.position, 0.25);
+        smoothedGroup.quaternion.slerp(markerRoot.quaternion, 0.25);
+        smoothedGroup.scale.lerp(markerRoot.scale, 0.25);
+      }
+      smoothedGroup.visible = true;
+
       markerBadge.textContent = 'Marcador detectado';
       markerBadge.classList.remove('searching');
       markerBadge.classList.add('found');
@@ -720,11 +782,17 @@ function animate() {
         sim.state = 'PLAYING';
         updatePlayButtonLabel();
       }
+    } else if (hasSeenMarkerOnce && now - lastMarkerSeenTime < MARKER_GRACE_MS) {
+      // Mantiene el modelo visible durante el tiempo de gracia (2s) sin parpadear
+      smoothedGroup.visible = true;
+      markerBadge.textContent = 'Estabilizando...';
+      markerBadge.classList.remove('searching');
+      markerBadge.classList.add('found');
     } else {
+      smoothedGroup.visible = false;
       markerBadge.textContent = 'Buscando marcador HIRO...';
       markerBadge.classList.remove('found');
       markerBadge.classList.add('searching');
-      // Pausa automática en AR si se pierde el marcador, conservando el estado
       if (sim.state === 'PLAYING') {
         sim.state = 'PAUSED';
         sim.pausedByMarkerLoss = true;
