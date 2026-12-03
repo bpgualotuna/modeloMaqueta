@@ -101,7 +101,22 @@ let isModelLocked = false;
 let isTargetFound = false;
 let lastMarkerSeenTime = 0;
 let hasSeenMarkerOnce = false;
-const MARKER_GRACE_MS = 2000; // Mantiene el modelo visible 2s si se pierde la imagen brevemente
+/* ----------------------------------------------------------------------------
+ * CONFIGURACIÓN AR (ajusta aquí, sin tocar el resto del código)
+ * ----------------------------------------------------------------------------
+ * TARJETA_ANCHO_CM: ancho REAL de la imagen impresa (la que apuntas con la cámara).
+ * MAQUETA_ANCHO_CM: ancho REAL de la maqueta en cm. Mídela y ajústalo.
+ * La escala del modelo se calcula sola para que coincida con esas medidas.
+ * ---------------------------------------------------------------------------- */
+const AR_CONFIG = {
+  TARJETA_ANCHO_CM: 8,
+  MAQUETA_ANCHO_CM: 50,
+  MARKER_GRACE_MS: 4000,        // Tiempo que el modelo sigue visible si se pierde la imagen
+  PAUSE_ON_MARKER_LOSS: false,  // true = pausa la animación al perder la imagen
+  LAYER_STACK_SCALE: 0.8        // Tamaño de las pilas de capas OSI (1 = tamaño original)
+};
+const MARKER_GRACE_MS = AR_CONFIG.MARKER_GRACE_MS;
+let calibratedScale = 1; // Se calcula en calibrateModelScale()
 
 const anchor = mindarThree.addAnchor(0);
 anchor.onTargetFound = () => {
@@ -158,12 +173,13 @@ window.addEventListener('resize', () => {
  * 4. MAQUETA 3D DE LA RED (MISMA DISTRIBUCIÓN DE 2 NIVELES)
  * ============================================================================ */
 const networkGroup = new THREE.Group();
-networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
 arOrientationGroup.add(networkGroup);
 
-scaleSlider.addEventListener('input', () => {
-  networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
-});
+// Escala final = calibración física (tarjeta vs maqueta) x ajuste manual del slider
+function applyNetworkScale() {
+  networkGroup.scale.setScalar(calibratedScale * parseFloat(scaleSlider.value));
+}
+scaleSlider.addEventListener('input', applyNetworkScale);
 
 function createTextSprite(text, options = {}) {
   const {
@@ -492,6 +508,36 @@ const routerStack = createLayerStack(
   '1→2→3→2→1'
 );
 
+// Pilas un poco más pequeñas para que no se salgan de la pantalla en AR
+[pc1Stack, pc2Stack, routerStack].forEach((stack) => {
+  stack.group.scale.setScalar(AR_CONFIG.LAYER_STACK_SCALE);
+});
+
+// Calibración física: mide el ancho de la maqueta (sin pilas) en unidades de la imagen
+// y lo convierte a la escala que corresponde a MAQUETA_ANCHO_CM / TARJETA_ANCHO_CM.
+// Supone que la imagen impresa mide 1 unidad de ancho en MindAR.
+function calibrateModelScale() {
+  const stacks = [pc1Stack.group, pc2Stack.group, routerStack.group];
+  const previousVisibility = stacks.map((g) => g.visible);
+  stacks.forEach((g) => (g.visible = false));
+
+  networkGroup.scale.setScalar(1);
+  networkGroup.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(networkGroup);
+  const widthUnits = box.max.x - box.min.x;
+
+  stacks.forEach((g, i) => (g.visible = previousVisibility[i]));
+
+  if (widthUnits > 0) {
+    calibratedScale = (AR_CONFIG.MAQUETA_ANCHO_CM / AR_CONFIG.TARJETA_ANCHO_CM) / widthUnits;
+  }
+  console.info(
+    `[AR] Ancho maqueta: ${widthUnits.toFixed(2)} u | escala calibrada: ${calibratedScale.toFixed(3)}`
+  );
+  applyNetworkScale();
+}
+calibrateModelScale();
+
 /* ============================================================================
  * 6. OBJETO DE DATOS 3D Y ANIMADOR DE TRANSMISIÓN POR CABLES
  * ============================================================================ */
@@ -811,7 +857,7 @@ function setViewMode(preview) {
     arOrientationGroup.add(networkGroup);
     networkGroup.position.set(0, 0, 0);
     networkGroup.rotation.set(0, 0, 0);
-    networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
+    applyNetworkScale();
     previewRoot.visible = false;
     videos.forEach((v) => (v.style.display = ''));
 
@@ -901,7 +947,7 @@ function animate() {
       markerBadge.textContent = 'Apunta a la imagen AR...';
       markerBadge.classList.remove('found');
       markerBadge.classList.add('searching');
-      if (sim.state === 'PLAYING') {
+      if (AR_CONFIG.PAUSE_ON_MARKER_LOSS && sim.state === 'PLAYING') {
         sim.state = 'PAUSED';
         sim.pausedByMarkerLoss = true;
         updatePlayButtonLabel();
