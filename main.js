@@ -1,17 +1,17 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MindARThree } from 'mindar-image-three';
+
+// Exponemos THREE globalmente para osi-visuals.js
+window.THREE = THREE;
+
 /* ============================================================================
- * VISUALIZACIÓN MODELO OSI - WEBAR CON MARCADOR (AR.js + Three.js)
+ * VISUALIZACIÓN MODELO OSI - WEBAR CON MINDAR (MindAR + Three.js)
  * ============================================================================
- * Conserva:
- * - Maqueta física de 2 niveles (PC1, PC2, Router/Servidores, Recepción, Laptops)
- * - Modo AR principal con marcador HIRO (AR.js) + pausa automática al perder marcador
- * - Modo Vista 3D sin cámara con OrbitControls
- *
- * Mejoras didácticas integradas:
- * - 19 pasos completos (PC1 encapsulación -> Router enrutamiento -> PC2 desencapsulación)
- * - DataPacketVisual (bloques 3D independientes + tarjeta contextual)
- * - NetworkTransmissionAnimator (pulsos azules y bits 0/1 en cables)
- * - OSISimulationController (Guiado / Automático, 0.5x / 1x / 2x, Ant / Sig / Pausa)
- * - Panel didáctico sincronizado + pantalla de resumen final
+ * - Modo AR principal con MindAR (tracking por puntos visuales de ./targets.mind)
+ * - Suavizado One-Euro + persistencia de 2s + botón Fijar modelo (📌)
+ * - Modo Vista 3D sin cámara con OrbitControls (fallback automático si no hay cámara)
+ * - 19 pasos completos (PC1/Recepción -> Router -> PC2)
  */
 
 /* ============================================================================
@@ -70,21 +70,23 @@ if (btnToggleTools && controlTools) {
 }
 
 /* ============================================================================
- * 2. ESCENA, CÁMARAS Y RENDERER
+ * 2. INICIALIZACIÓN DE MINDAR + ESCENA + CÁMARAS + RENDERER
  * ============================================================================ */
-const scene = new THREE.Scene();
-const camera = new THREE.Camera();
-scene.add(camera);
+const arContainer = document.getElementById('ar-container');
+const mindarThree = new MindARThree({
+  container: arContainer,
+  imageTargetSrc: './targets.mind',
+  filterMinCF: 0.0001,
+  filterBeta: 0.001,
+  missTolerance: 10,
+  warmupTolerance: 3,
+  uiScanning: 'no',
+  uiLoading: 'no',
+  uiError: 'no'
+});
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setClearColor(new THREE.Color('lightgrey'), 0);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.domElement.style.position = 'fixed';
-renderer.domElement.style.top = '0px';
-renderer.domElement.style.left = '0px';
-renderer.domElement.style.zIndex = '2';
-document.body.appendChild(renderer.domElement);
+const { renderer, scene, camera } = mindarThree;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
 scene.add(new THREE.AmbientLight(0xffffff, 0.92));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
@@ -92,86 +94,33 @@ dirLight.position.set(2, 4, 3);
 scene.add(dirLight);
 
 /* ============================================================================
- * 3. CONFIGURACIÓN DE AR.js (CÁMARA + MARCADOR HIRO) Y VISTA 3D SIN CÁMARA
+ * 3. ANCLAJE MINDAR (CON ORIENTACIÓN + SUAVIZADO + PERSISTENCIA) Y VISTA 3D
  * ============================================================================ */
 let isPreviewMode = false;
 let isModelLocked = false;
+let isTargetFound = false;
 let lastMarkerSeenTime = 0;
 let hasSeenMarkerOnce = false;
-const MARKER_GRACE_MS = 2000; // Mantiene el modelo visible 2s si se pierde el marcador brevemente
+const MARKER_GRACE_MS = 2000; // Mantiene el modelo visible 2s si se pierde la imagen brevemente
 
-const arToolkitSource = new THREEx.ArToolkitSource({
-  sourceType: 'webcam',
-  sourceWidth: 1280,
-  sourceHeight: 720,
-  displayWidth: window.innerWidth,
-  displayHeight: window.innerHeight
-});
+const anchor = mindarThree.addAnchor(0);
+anchor.onTargetFound = () => {
+  isTargetFound = true;
+};
+anchor.onTargetLost = () => {
+  isTargetFound = false;
+};
 
-function onResize() {
-  if (isPreviewMode) return;
-  arToolkitSource.onResizeElement();
-  arToolkitSource.copyElementSizeTo(renderer.domElement);
-
-  // CRÍTICO: copyElementSizeTo solo cambia el tamaño CSS del canvas, NO su buffer interno WebGL.
-  // Llamamos a renderer.setSize(cssW, cssH, false) para renderizar en alta resolución real (HiDPI).
-  const cssW = parseFloat(renderer.domElement.style.width) || window.innerWidth;
-  const cssH = parseFloat(renderer.domElement.style.height) || window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(cssW, cssH, false);
-
-  if (arToolkitContext.arController !== null) {
-    arToolkitSource.copyElementSizeTo(arToolkitContext.arController.canvas);
-  }
-}
-
-arToolkitSource.init(
-  () => setTimeout(onResize, 800),
-  (err) => {
-    console.error('[AR.js] Error al abrir la cámara:', err);
-  }
-);
-
-window.addEventListener('resize', () => {
-  previewCamera.aspect = window.innerWidth / window.innerHeight;
-  previewCamera.updateProjectionMatrix();
-  if (isPreviewMode) {
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  } else {
-    onResize();
-  }
-});
-
-const arToolkitContext = new THREEx.ArToolkitContext({
-  cameraParametersUrl:
-    'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/data/camera_para.dat',
-  detectionMode: 'mono'
-});
-
-arToolkitContext.init(() => {
-  camera.projectionMatrix.copy(arToolkitContext.getProjectionMatrix());
-  onResize();
-});
-
-const markerRoot = new THREE.Group();
-scene.add(markerRoot);
-
-new THREEx.ArMarkerControls(arToolkitContext, markerRoot, {
-  type: 'pattern',
-  patternUrl:
-    'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/data/patt.hiro',
-  smooth: true,
-  smoothCount: 10,
-  smoothTolerance: 0.01,
-  smoothThreshold: 5
-});
-
-// Grupo suavizado y persistente en AR (evita parpadeos y desapariciones bruscas)
+// Grupo suavizado y persistente en AR
 const smoothedGroup = new THREE.Group();
 smoothedGroup.visible = false;
 scene.add(smoothedGroup);
 
-// Vectores temporales para descomponer markerRoot.matrix (AR.js actualiza .matrix, no .position/.quaternion)
+// MindAR usa plano XY (Z hacia arriba); rotamos +90° en X para que la maqueta (Y arriba) quede de pie sobre la imagen
+const arOrientationGroup = new THREE.Group();
+arOrientationGroup.rotation.x = Math.PI / 2;
+smoothedGroup.add(arOrientationGroup);
+
 const _targetPos = new THREE.Vector3();
 const _targetQuat = new THREE.Quaternion();
 const _targetScale = new THREE.Vector3();
@@ -185,7 +134,7 @@ const previewCamera = new THREE.PerspectiveCamera(
 );
 previewCamera.position.set(0, 2.35, 3.85);
 
-const orbitControls = new THREE.OrbitControls(previewCamera, renderer.domElement);
+const orbitControls = new OrbitControls(previewCamera, renderer.domElement);
 orbitControls.enableDamping = true;
 orbitControls.target.set(0, 0.25, 0.45);
 orbitControls.enabled = false;
@@ -197,12 +146,20 @@ previewGrid.position.set(0, -0.35, 0.5);
 previewRoot.add(previewGrid);
 scene.add(previewRoot);
 
+window.addEventListener('resize', () => {
+  previewCamera.aspect = window.innerWidth / window.innerHeight;
+  previewCamera.updateProjectionMatrix();
+  if (isPreviewMode) {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+});
+
 /* ============================================================================
  * 4. MAQUETA 3D DE LA RED (MISMA DISTRIBUCIÓN DE 2 NIVELES)
  * ============================================================================ */
 const networkGroup = new THREE.Group();
 networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
-smoothedGroup.add(networkGroup);
+arOrientationGroup.add(networkGroup);
 
 scaleSlider.addEventListener('input', () => {
   networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
@@ -822,24 +779,24 @@ if (btnAudio) {
   });
 }
 
-// Alternar entre cámara AR y Vista 3D sin cámara
+// Alternar entre cámara MindAR y Vista 3D sin cámara
 function setViewMode(preview) {
   isPreviewMode = preview;
+  const videos = arContainer.querySelectorAll('video');
+
   if (isPreviewMode) {
     previewRoot.add(networkGroup);
     networkGroup.position.set(0, 0, 0);
     networkGroup.rotation.set(0, 0, 0);
+    networkGroup.scale.setScalar(0.9);
     previewRoot.visible = true;
-    if (arToolkitSource.domElement) arToolkitSource.domElement.style.display = 'none';
+    smoothedGroup.visible = false;
+    videos.forEach((v) => (v.style.display = 'none'));
 
     document.body.classList.add('preview-3d');
     scene.background = new THREE.Color(0x0d1117);
     renderer.setClearColor(0x0d1117, 1);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.marginLeft = '0px';
-    renderer.domElement.style.marginTop = '0px';
 
     previewCamera.aspect = window.innerWidth / window.innerHeight;
     previewCamera.updateProjectionMatrix();
@@ -851,20 +808,20 @@ function setViewMode(preview) {
     btnToggleView.textContent = 'Volver a cámara AR';
     btnToggleView.classList.add('active-mode');
   } else {
-    smoothedGroup.add(networkGroup);
+    arOrientationGroup.add(networkGroup);
     networkGroup.position.set(0, 0, 0);
     networkGroup.rotation.set(0, 0, 0);
+    networkGroup.scale.setScalar(parseFloat(scaleSlider.value));
     previewRoot.visible = false;
-    if (arToolkitSource.domElement) arToolkitSource.domElement.style.display = '';
+    videos.forEach((v) => (v.style.display = ''));
 
     document.body.classList.remove('preview-3d');
     scene.background = null;
-    renderer.setClearColor(new THREE.Color('lightgrey'), 0);
+    renderer.setClearColor(0x000000, 0);
     orbitControls.enabled = false;
 
     btnToggleView.textContent = 'Vista 3D (Sin cámara)';
     btnToggleView.classList.remove('active-mode');
-    onResize();
   }
 }
 
@@ -874,8 +831,8 @@ if (btnLockAr) {
   btnLockAr.addEventListener('click', () => {
     if (!hasSeenMarkerOnce && !isModelLocked) return;
     isModelLocked = !isModelLocked;
-    btnLockAr.textContent = isModelLocked ? 'Desfijar modelo' : 'Fijar modelo';
     btnLockAr.classList.toggle('active-mode', isModelLocked);
+    btnLockAr.title = isModelLocked ? 'Desfijar modelo' : 'Fijar modelo en AR';
   });
 }
 
@@ -885,12 +842,10 @@ if (btnLockAr) {
 const clock = new THREE.Clock();
 
 function animate() {
-  requestAnimationFrame(animate);
-
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.getElapsedTime();
 
-  // Tracking AR suavizado + persistencia de 2s + opción Fijar modelo
+  // Tracking MindAR suavizado + persistencia de 2s + opción Fijar modelo
   if (isPreviewMode) {
     orbitControls.update();
     if (sim.pausedByMarkerLoss) {
@@ -899,15 +854,11 @@ function animate() {
       updatePlayButtonLabel();
     }
   } else {
-    if (arToolkitSource.ready !== false) {
-      arToolkitContext.update(arToolkitSource.domElement);
-    }
-
     const now = performance.now();
 
     if (isModelLocked && hasSeenMarkerOnce) {
       smoothedGroup.visible = true;
-      markerBadge.textContent = 'Modelo fijado';
+      markerBadge.textContent = 'Modelo fijado 📌';
       markerBadge.classList.remove('searching');
       markerBadge.classList.add('found');
       if (sim.pausedByMarkerLoss) {
@@ -915,10 +866,10 @@ function animate() {
         sim.state = 'PLAYING';
         updatePlayButtonLabel();
       }
-    } else if (markerRoot.visible) {
+    } else if (isTargetFound) {
       lastMarkerSeenTime = now;
-      // AR.js escribe la pose 3D en markerRoot.matrix (matrixAutoUpdate = false)
-      markerRoot.matrix.decompose(_targetPos, _targetQuat, _targetScale);
+      anchor.group.updateMatrixWorld(true);
+      anchor.group.matrixWorld.decompose(_targetPos, _targetQuat, _targetScale);
 
       if (!hasSeenMarkerOnce) {
         smoothedGroup.position.copy(_targetPos);
@@ -926,14 +877,13 @@ function animate() {
         smoothedGroup.scale.copy(_targetScale);
         hasSeenMarkerOnce = true;
       } else {
-        // Interpolación suave en 3D real para eliminar temblor de la cámara
-        smoothedGroup.position.lerp(_targetPos, 0.25);
-        smoothedGroup.quaternion.slerp(_targetQuat, 0.25);
-        smoothedGroup.scale.lerp(_targetScale, 0.25);
+        smoothedGroup.position.lerp(_targetPos, 0.35);
+        smoothedGroup.quaternion.slerp(_targetQuat, 0.35);
+        smoothedGroup.scale.lerp(_targetScale, 0.35);
       }
       smoothedGroup.visible = true;
 
-      markerBadge.textContent = 'Marcador detectado';
+      markerBadge.textContent = 'Imagen detectada ✓';
       markerBadge.classList.remove('searching');
       markerBadge.classList.add('found');
       if (sim.pausedByMarkerLoss) {
@@ -942,14 +892,13 @@ function animate() {
         updatePlayButtonLabel();
       }
     } else if (hasSeenMarkerOnce && now - lastMarkerSeenTime < MARKER_GRACE_MS) {
-      // Mantiene el modelo visible durante el tiempo de gracia (2s) sin parpadear
       smoothedGroup.visible = true;
       markerBadge.textContent = 'Estabilizando...';
       markerBadge.classList.remove('searching');
       markerBadge.classList.add('found');
     } else {
       smoothedGroup.visible = false;
-      markerBadge.textContent = 'Buscando marcador HIRO...';
+      markerBadge.textContent = 'Apunta a la imagen AR...';
       markerBadge.classList.remove('found');
       markerBadge.classList.add('searching');
       if (sim.state === 'PLAYING') {
@@ -1040,4 +989,15 @@ function animate() {
   renderer.render(scene, isPreviewMode ? previewCamera : camera);
 }
 
-animate();
+// Inicio de MindAR (si no hay cámara en PC, cambia automáticamente a Vista 3D)
+(async () => {
+  try {
+    await mindarThree.start();
+    markerBadge.textContent = 'Apunta a la imagen AR...';
+    renderer.setAnimationLoop(animate);
+  } catch (err) {
+    console.warn('[MindAR] No se pudo iniciar la cámara; activando Vista 3D:', err);
+    setViewMode(true);
+    renderer.setAnimationLoop(animate);
+  }
+})();

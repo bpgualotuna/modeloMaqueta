@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Marcador HIRO para imprimir - Modelo OSI WebAR</title>
+    <title>Imagen Target MindAR para imprimir - Modelo OSI WebAR</title>
     <style>
       * {
         box-sizing: border-box;
@@ -18,7 +18,7 @@
       }
 
       .sheet {
-        max-width: 820px;
+        max-width: 860px;
         margin: 0 auto;
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -69,7 +69,7 @@
       .markers-grid {
         display: flex;
         flex-wrap: wrap;
-        gap: 32px;
+        gap: 28px;
         justify-content: center;
         align-items: flex-start;
         margin-top: 16px;
@@ -78,7 +78,7 @@
       .marker-card {
         text-align: center;
         border: 1px dashed #94a3b8;
-        padding: 16px;
+        padding: 14px;
         border-radius: 8px;
         background: #ffffff;
       }
@@ -86,17 +86,15 @@
       .marker-card img {
         display: block;
         margin: 0 auto 10px;
-        border: 1px solid #e2e8f0;
-      }
-
-      .size-6cm img {
-        width: 6cm;
-        height: 6cm;
+        height: auto;
       }
 
       .size-8cm img {
         width: 8cm;
-        height: 8cm;
+      }
+
+      .size-11cm img {
+        width: 11cm;
       }
 
       .caption {
@@ -122,56 +120,52 @@
   <body>
     <main class="sheet">
       <div class="no-print">
-        <h1>Marcador HIRO para tu maqueta (Modelo OSI WebAR)</h1>
+        <h1>Imagen de referencia MindAR (Modelo OSI WebAR)</h1>
         <div class="actions">
           <button class="btn" type="button" onclick="window.print()">
-            Imprimir hoja de marcadores
+            Imprimir imagen AR
           </button>
           <a class="btn btn-outline" href="./index.html">Volver a la cámara AR</a>
         </div>
 
         <div class="instructions">
-          <strong>¿Dónde pegar el marcador en tu maqueta física?</strong>
+          <strong>Cómo usar esta imagen en tu maqueta física:</strong>
           <ul>
             <li>
-              <strong>Ubicación exacta:</strong> Pega <strong>1 solo marcador</strong> en el
-              <strong>espacio blanco central del nivel superior</strong> (justo entre las oficinas
-              de la izquierda y las oficinas de la derecha, con la palabra <code>HIRO</code>
-              mirando al derecho hacia ti).
+              <strong>Ubicación recomendada:</strong> Pega esta imagen plana en el
+              <strong>centro del nivel superior</strong> de la maqueta (en el espacio blanco entre
+              las oficinas izquierda y derecha), orientada al derecho frente a ti.
             </li>
             <li>
-              <strong>Consejo de impresión:</strong> Imprime en papel blanco mate (sin brillo) y
-              deja un borde blanco de al menos 0.5 cm alrededor del cuadrado negro.
+              <strong>Por qué MindAR es más estable:</strong> Rastrea cientos de puntos visuales de
+              la imagen, por lo que soporta giros e inclinaciones mucho mejor que un cuadrado HIRO.
             </li>
             <li>
-              <strong>Prueba rápida antes de imprimir:</strong> Puedes abrir esta página en tu
-              computadora y apuntar con la cámara de tu celular directamente al marcador de la
-              pantalla.
+              <strong>Consejo de impresión:</strong> Imprime a color (o buena escala de grises) en
+              papel mate sin brillo para evitar reflejos de las luces del aula.
+            </li>
+            <li>
+              <strong>Prueba rápida antes de imprimir:</strong> Abre esta página en tu computadora y
+              apunta el celular a la imagen en pantalla.
             </li>
           </ul>
         </div>
       </div>
 
       <section class="markers-grid">
-        <div class="marker-card size-6cm">
-          <img
-            src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/images/hiro.png"
-            alt="Marcador HIRO 6x6 cm"
-          />
+        <div class="marker-card size-8cm">
+          <img src="./target-image.png" alt="Target MindAR 8 cm" />
           <div class="caption">
-            <strong>Tamaño 6 × 6 cm (Recomendado para la maqueta)</strong><br />
-            Ideal para el centro blanco del nivel superior.
+            <strong>Ancho 8 cm (Recomendado para la maqueta)</strong><br />
+            Ideal para pegar en el espacio central del nivel superior.
           </div>
         </div>
 
-        <div class="marker-card size-8cm">
-          <img
-            src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/data/images/hiro.png"
-            alt="Marcador HIRO 8x8 cm"
-          />
+        <div class="marker-card size-11cm">
+          <img src="./target-image.png" alt="Target MindAR 11 cm" />
           <div class="caption">
-            <strong>Tamaño 8 × 8 cm (Para pruebas en mesa)</strong><br />
-            Más fácil de detectar a mayor distancia.
+            <strong>Ancho 11 cm (Para pruebas en mesa)</strong><br />
+            Mayor alcance si grabas o presentas desde más lejos.
           </div>
         </div>
       </section>

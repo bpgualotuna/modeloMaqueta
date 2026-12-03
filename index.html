@@ -6,15 +6,24 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, user-scalable=no"
     />
-    <title>Visualización Modelo OSI - WebAR</title>
+    <title>Visualización Modelo OSI - WebAR (MindAR)</title>
     <link rel="stylesheet" href="./style.css" />
 
-    <!-- Three.js + OrbitControls + AR.js (tracking por marcador HIRO) -->
-    <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/controls/OrbitControls.js"></script>
-    <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/three.js/build/ar-threex.js"></script>
+    <!-- Import Map para Three.js r160 + OrbitControls + MindAR 1.2.5 -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+          "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+        }
+      }
+    </script>
   </head>
   <body>
+    <!-- Contenedor donde MindAR monta la cámara y el canvas 3D -->
+    <div id="ar-container"></div>
+
     <!-- Interfaz superpuesta sobre la cámara AR o la Vista 3D -->
     <div id="ui-overlay">
       <!-- Encabezado superior -->
@@ -22,7 +31,7 @@
         <div class="top-bar-row">
           <h1>Modelo OSI Interactivo - WebAR</h1>
           <span id="marker-badge" class="marker-badge searching">
-            Buscando marcador HIRO...
+            Iniciando cámara MindAR...
           </span>
         </div>
         <div class="progress-wrap">
@@ -136,6 +145,9 @@
             <button id="btn-reset" class="btn-secondary" type="button" title="Reiniciar">
               ↺
             </button>
+            <button id="btn-lock-ar" class="btn-secondary" type="button" title="Fijar modelo en AR">
+              📌
+            </button>
             <button
               id="btn-toggle-tools"
               class="btn-secondary btn-tools-toggle"
@@ -174,15 +186,12 @@
             <button id="btn-toggle-view" class="btn-secondary" type="button">
               Vista 3D (Sin cámara)
             </button>
-            <button id="btn-lock-ar" class="btn-secondary" type="button">
-              Fijar modelo
-            </button>
             <label class="scale-control" for="scale-slider">
               <span>Escala</span>
-              <input id="scale-slider" type="range" min="0.4" max="1.8" step="0.05" value="0.9" />
+              <input id="scale-slider" type="range" min="0.2" max="1.4" step="0.05" value="0.55" />
             </label>
             <a class="btn-secondary" href="./marcador-imprimir.html" target="_blank" rel="noopener">
-              Marcador
+              Imagen AR
             </a>
           </div>
         </footer>
@@ -191,6 +200,6 @@
 
     <script src="./osi-steps.js"></script>
     <script src="./osi-visuals.js"></script>
-    <script src="./main.js"></script>
+    <script type="module" src="./main.js"></script>
   </body>
 </html>
