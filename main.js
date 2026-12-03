@@ -211,7 +211,7 @@ function createTextSprite(text, options = {}) {
     scale = [0.75, 0.16]
   } = options;
 
-  const dpr = 2;
+  const dpr = 3; // Más resolución interna para que el texto no se emborrone al reducirse en pantalla
   const canvas = document.createElement('canvas');
   canvas.width = width * dpr;
   canvas.height = height * dpr;
@@ -391,11 +391,30 @@ function createCenterServersAndRouter(position) {
   return { group, routerMat, leds };
 }
 
-const POS_PC1 = new THREE.Vector3(-1.35, 0.0, -0.15);
-const POS_PC2 = new THREE.Vector3(1.35, 0.0, -0.15);
+// Nivel superior elevado (PC1 y PC2 sobre plataformas) y nivel inferior al frente (Recepción y Laptops)
+const POS_PC1 = new THREE.Vector3(-1.35, 0.28, -0.25);
+const POS_PC2 = new THREE.Vector3(1.35, 0.28, -0.25);
 const POS_ROUTER = new THREE.Vector3(0.0, -0.32, 0.78);
-const POS_RECEPTION = new THREE.Vector3(-1.25, -0.32, 1.4);
-const POS_LAPTOPS = new THREE.Vector3(1.25, -0.32, 1.4);
+const POS_RECEPTION = new THREE.Vector3(-1.75, -0.32, 1.95);
+const POS_LAPTOPS = new THREE.Vector3(1.75, -0.32, 1.95);
+
+// Plataformas elevadas bajo PC1 y PC2 para simular el segundo nivel de la maqueta física
+function createUpperPlatform(pos) {
+  const platHeight = 0.6;
+  const platMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.75,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.55
+  });
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(0.95, platHeight, 0.75), platMat);
+  plat.position.set(pos.x, pos.y - platHeight / 2, pos.z);
+  networkGroup.add(plat);
+}
+
+createUpperPlatform(POS_PC1);
+createUpperPlatform(POS_PC2);
 
 const pc1 = createDesktopPC('PC1 (192.168.1.10)', POS_PC1, 0x0ea5e9);
 const pc2 = createDesktopPC('PC2 (192.168.2.20)', POS_PC2, 0x10b981);
@@ -443,29 +462,36 @@ createCable(
 
 /* ============================================================================
  * 5. INDICADORES 3D DE CAPAS OSI (PC1: 7 ↓, ROUTER: 3, PC2: 7 ↑)
- * ============================================================================ */
+ * ============================================================================
+ * Las etiquetas se dibujan con el mismo tamaño en pantalla que las etiquetas
+ * de los equipos (≈0.9 de ancho) y con separación suficiente para que no se
+ * emborronen al reducirse por la distancia de la cámara AR.
+ */
+const LAYER_LABEL_SCALE = [0.9, 0.17];
+const LAYER_STEP_Y = 0.2;
+
 function createLayerStack(anchor, xOffset, layers, headerText) {
   const group = new THREE.Group();
   group.position.set(anchor.x + xOffset, anchor.y + 0.1, anchor.z);
   const sprites = {};
 
   const header = createTextSprite(headerText, {
-    width: 300,
-    height: 60,
-    fontSize: 28,
-    scale: [0.46, 0.09]
+    width: 340,
+    height: 64,
+    fontSize: 30,
+    scale: [0.9, 0.17]
   });
-  header.position.set(0, layers.length * 0.145 + 0.04, 0);
+  header.position.set(0, layers.length * LAYER_STEP_Y + 0.05, 0);
   group.add(header);
 
   layers.forEach((layerNum, idx) => {
-    const y = (layers.length - 1 - idx) * 0.145;
+    const y = (layers.length - 1 - idx) * LAYER_STEP_Y;
     const label = `${layerNum}. ${window.OSI_CONFIG.layerNames[layerNum]}`;
     const sprite = createTextSprite(label, {
       width: 340,
       height: 64,
-      fontSize: 26,
-      scale: [0.54, 0.105]
+      fontSize: 30,
+      scale: LAYER_LABEL_SCALE
     });
     sprite.position.set(0, y, 0);
     sprite.userData.setStyle('pending');
@@ -477,11 +503,11 @@ function createLayerStack(anchor, xOffset, layers, headerText) {
   return { group, sprites };
 }
 
-const pc1Stack = createLayerStack(POS_PC1, -0.58, [7, 6, 5, 4, 3, 2, 1], '↓ Encapsulación');
-const pc2Stack = createLayerStack(POS_PC2, 0.58, [7, 6, 5, 4, 3, 2, 1], '↑ Desencapsulación');
+const pc1Stack = createLayerStack(POS_PC1, -0.8, [7, 6, 5, 4, 3, 2, 1], '↓ Encapsulación');
+const pc2Stack = createLayerStack(POS_PC2, 0.8, [7, 6, 5, 4, 3, 2, 1], '↑ Desencapsulación');
 const routerStack = createLayerStack(
   new THREE.Vector3(POS_ROUTER.x, POS_ROUTER.y + 0.85, POS_ROUTER.z),
-  0.62,
+  0.85,
   [3, 2, 1],
   '1→2→3→2→1'
 );
