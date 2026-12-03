@@ -26,6 +26,9 @@ const speedSelect = document.getElementById('speed-select');
 const btnToggleView = document.getElementById('btn-toggle-view');
 const btnLockAr = document.getElementById('btn-lock-ar');
 const scaleSlider = document.getElementById('scale-slider');
+const msgInput = document.getElementById('msg-input');
+const routeSelect = document.getElementById('route-select');
+const btnAudio = document.getElementById('btn-audio');
 
 const markerBadge = document.getElementById('marker-badge');
 const progressFill = document.getElementById('progress-fill');
@@ -445,7 +448,7 @@ const pc2PortPos = new THREE.Vector3(POS_PC2.x, POS_PC2.y + 0.08, POS_PC2.z);
 
 const cablePC1Router = createCable(pc1PortPos, routerTopPos, 0.12, 0x06b6d4, 1);
 const cableRouterPC2 = createCable(routerTopPos, pc2PortPos, 0.12, 0x06b6d4, 1);
-createCable(
+const cableReceptionRouter = createCable(
   new THREE.Vector3(POS_RECEPTION.x, POS_RECEPTION.y + 0.05, POS_RECEPTION.z),
   routerTopPos,
   0.08,
@@ -459,6 +462,21 @@ createCable(
   0x475569,
   0.45
 );
+
+// Anillo / halo de pulso en la base del dispositivo activo
+const deviceHaloMat = new THREE.MeshBasicMaterial({
+  color: 0xa855f7,
+  transparent: true,
+  opacity: 0.75,
+  side: THREE.DoubleSide
+});
+const activeDeviceHalo = new THREE.Mesh(
+  new THREE.RingGeometry(0.32, 0.42, 32),
+  deviceHaloMat
+);
+activeDeviceHalo.rotation.x = -Math.PI / 2;
+activeDeviceHalo.visible = false;
+networkGroup.add(activeDeviceHalo);
 
 /* ============================================================================
  * 5. INDICADORES 3D DE CAPAS OSI (PC1: 7 ↓, ROUTER: 3, PC2: 7 ↑)
@@ -527,13 +545,83 @@ const sim = {
   speed: 1,
   stepIndex: -1, // 0..18
   stepElapsed: 0,
-  pausedByMarkerLoss: false
+  pausedByMarkerLoss: false,
+  audioEnabled: false
 };
 
+// Efecto de sonido suave opcional (Web Audio API, sin archivos externos)
+let audioCtx = null;
+function playStepTone(layerNum) {
+  if (!sim.audioEnabled) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 320 + (layerNum || 1) * 55;
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.15);
+  } catch (_) {}
+}
+
+function getOriginPos() {
+  return window.OSI_CONFIG.originDevice === 'RECEPTION' ? POS_RECEPTION : POS_PC1;
+}
+
+function getOriginCable() {
+  return window.OSI_CONFIG.originDevice === 'RECEPTION'
+    ? cableReceptionRouter
+    : cablePC1Router;
+}
+
+function updateRouteCableColors() {
+  const isRec = window.OSI_CONFIG.originDevice === 'RECEPTION';
+  cablePC1Router.material.color.setHex(isRec ? 0x475569 : 0x06b6d4);
+  cablePC1Router.material.opacity = isRec ? 0.45 : 1;
+  cablePC1Router.material.transparent = isRec;
+
+  cableReceptionRouter.material.color.setHex(isRec ? 0x06b6d4 : 0x475569);
+  cableReceptionRouter.material.opacity = isRec ? 1 : 0.45;
+  cableReceptionRouter.material.transparent = !isRec;
+
+  const srcPos = getOriginPos();
+  pc1Stack.group.position.set(srcPos.x - 0.8, srcPos.y + 0.1, srcPos.z);
+}
+
+function updateSummaryModal() {
+  const msg = window.OSI_CONFIG.message || 'Hola';
+  const isRec = window.OSI_CONFIG.originDevice === 'RECEPTION';
+  const srcName = isRec ? 'Recepción' : 'PC1';
+  const srcIp = isRec ? '192.168.1.15' : window.OSI_CONFIG.network.pc1.ip;
+  const srcMac = isRec ? '02:00:00:00:01:15' : window.OSI_CONFIG.network.pc1.mac;
+
+  document.getElementById('sum-msg-sent').textContent = `"${msg}"`;
+  document.getElementById('sum-msg-recv').textContent = `"${msg}"`;
+  document.getElementById('sum-route').textContent = `${srcName} → Router → PC2`;
+  document.getElementById('sum-ips').textContent = `${srcIp} → ${window.OSI_CONFIG.network.pc2.ip}`;
+  document.getElementById('sum-link1-title').textContent = `Enlace 1: ${srcName} → Router (Red 1)`;
+  document.getElementById('sum-link1-mac').textContent = srcMac;
+}
+
 function getAnchorForDevice(device) {
-  if (device === 'PC1') return new THREE.Vector3(POS_PC1.x, POS_PC1.y + 0.72, POS_PC1.z);
+  if (device === 'PC1') {
+    const p = getOriginPos();
+    return new THREE.Vector3(p.x, p.y + 0.72, p.z);
+  }
   if (device === 'ROUTER') return new THREE.Vector3(POS_ROUTER.x, POS_ROUTER.y + 1.05, POS_ROUTER.z);
   return new THREE.Vector3(POS_PC2.x, POS_PC2.y + 0.72, POS_PC2.z);
+}
+
+function getBaseForDevice(device) {
+  if (device === 'PC1') return getOriginPos();
+  if (device === 'ROUTER') return POS_ROUTER;
+  return POS_PC2;
 }
 
 function updateLayerIndicators(step) {
@@ -585,7 +673,7 @@ function updateOverlayUI(step) {
   if (!step) return;
 
   const color = window.OSI_CONFIG.colors[step.layer];
-  badgeDevice.textContent = step.device;
+  badgeDevice.textContent = step.deviceLabel || step.device;
   badgePhase.textContent = step.phaseLabel;
   badgeLayer.textContent = `Capa ${step.layer} — ${window.OSI_CONFIG.layerNames[step.layer]}`;
   badgeLayer.style.setProperty('--layer-color', color);
@@ -621,6 +709,7 @@ function goToStep(index, autoPlay = true) {
   summaryModal.classList.add('hidden');
 
   const step = window.OSI_STEPS[sim.stepIndex];
+  playStepTone(step.layer);
   updateOverlayUI(step);
   updateLayerIndicators(step);
   updatePlayButtonLabel();
@@ -633,9 +722,11 @@ function resetSimulation() {
   sim.pausedByMarkerLoss = false;
   dataPacket.hide();
   txAnimator.hide();
+  activeDeviceHalo.visible = false;
   summaryModal.classList.add('hidden');
 
   cablePC1Router.material.emissive.setHex(0x000000);
+  cableReceptionRouter.material.emissive.setHex(0x000000);
   cableRouterPC2.material.emissive.setHex(0x000000);
   router.routerMat.emissive.setHex(0x0f172a);
   pc1.screenMat.emissiveIntensity = 0.55;
@@ -698,6 +789,33 @@ btnMode.addEventListener('click', () => {
 speedSelect.addEventListener('change', () => {
   sim.speed = parseFloat(speedSelect.value);
 });
+
+if (msgInput) {
+  msgInput.addEventListener('input', () => {
+    window.updateOSIMessage(msgInput.value);
+    if (sim.stepIndex >= 0) {
+      updateOverlayUI(window.OSI_STEPS[sim.stepIndex]);
+    }
+  });
+}
+
+if (routeSelect) {
+  routeSelect.addEventListener('change', () => {
+    window.OSI_CONFIG.originDevice = routeSelect.value;
+    window.buildOSISteps();
+    updateRouteCableColors();
+    resetSimulation();
+  });
+}
+
+if (btnAudio) {
+  btnAudio.addEventListener('click', () => {
+    sim.audioEnabled = !sim.audioEnabled;
+    btnAudio.textContent = sim.audioEnabled ? 'Audio: ON' : 'Audio: OFF';
+    btnAudio.classList.toggle('active-mode', sim.audioEnabled);
+    if (sim.audioEnabled) playStepTone(5);
+  });
+}
 
 // Alternar entre cámara AR y Vista 3D sin cámara
 function setViewMode(preview) {
@@ -842,6 +960,14 @@ function animate() {
     led.mat.emissiveIntensity = pulse * (routerBusy ? 1.8 : 1.0);
   });
 
+  // Flujo constante de partículas sutiles en los cables de la ruta activa
+  const originCable = getOriginCable();
+  const isTxStep =
+    activeStep &&
+    (activeStep.animType === 'tx_pc1_to_router' ||
+      activeStep.animType === 'tx_router_to_pc2');
+  txAnimator.updateAmbient(originCable.curve, cableRouterPC2.curve, elapsed, isTxStep);
+
   // Actualización de la simulación OSI
   if (activeStep) {
     if (sim.state === 'PLAYING') {
@@ -855,22 +981,32 @@ function animate() {
     router.routerMat.emissive.setHex(routerBusy ? 0x06b6d4 : 0x0f172a);
     router.routerMat.emissiveIntensity = routerBusy ? 0.75 : 0.25;
 
-    cablePC1Router.material.emissive.setHex(
-      activeStep.animType === 'tx_pc1_to_router' ? 0x06b6d4 : 0x000000
-    );
-    cablePC1Router.material.emissiveIntensity = 0.8;
+    // Halo pulsante en la base del dispositivo activo con el color de la capa OSI
+    const basePos = getBaseForDevice(activeStep.device);
+    activeDeviceHalo.visible = true;
+    activeDeviceHalo.position.set(basePos.x, basePos.y + 0.02, basePos.z);
+    deviceHaloMat.color.set(window.OSI_CONFIG.colors[activeStep.layer]);
+    const haloScale = 1 + 0.16 * Math.sin(elapsed * 5);
+    activeDeviceHalo.scale.setScalar(haloScale);
+
+    cablePC1Router.material.emissive.setHex(0x000000);
+    cableReceptionRouter.material.emissive.setHex(0x000000);
+    if (activeStep.animType === 'tx_pc1_to_router') {
+      originCable.material.emissive.setHex(0x06b6d4);
+      originCable.material.emissiveIntensity = 0.85;
+    }
     cableRouterPC2.material.emissive.setHex(
       activeStep.animType === 'tx_router_to_pc2' ? 0x06b6d4 : 0x000000
     );
-    cableRouterPC2.material.emissiveIntensity = 0.8;
+    cableRouterPC2.material.emissiveIntensity = 0.85;
 
     // Posición y transformación del paquete 3D
     dataPacket.setPosition(getAnchorForDevice(activeStep.device));
     dataPacket.applyStep(activeStep, progress, elapsed);
 
-    // Pulsos físicos por cable (esferas en PC1 -> Router, pirámides en Router -> PC2)
+    // Pulsos físicos por cable (esferas en origen -> Router, pirámides en Router -> PC2)
     if (activeStep.animType === 'tx_pc1_to_router') {
-      txAnimator.updateOnCurve(cablePC1Router.curve, progress, 'sphere');
+      txAnimator.updateOnCurve(originCable.curve, progress, 'sphere');
     } else if (activeStep.animType === 'tx_router_to_pc2') {
       txAnimator.updateOnCurve(cableRouterPC2.curve, progress, 'pyramid');
     } else {
@@ -882,6 +1018,7 @@ function animate() {
       if (sim.stepIndex === window.OSI_STEPS.length - 1) {
         sim.state = 'COMPLETED';
         updatePlayButtonLabel();
+        updateSummaryModal();
         summaryModal.classList.remove('hidden');
       } else if (sim.guidedMode) {
         sim.state = 'PAUSED';

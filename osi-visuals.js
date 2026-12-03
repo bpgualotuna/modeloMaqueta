@@ -184,6 +184,22 @@
       this.auraRing.visible = false;
       this.group.add(this.auraRing);
 
+      // Plano verde de escaneo 3D para el Paso 10 (enrutamiento IP en el Router)
+      this.scanPlaneMat = new THREE.MeshBasicMaterial({
+        color: C[3],
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      this.scanPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.75, 0.24),
+        this.scanPlaneMat
+      );
+      this.scanPlane.rotation.x = -Math.PI / 2;
+      this.scanPlane.visible = false;
+      this.group.add(this.scanPlane);
+
       // Tarjeta contextual flotante sobre el paquete (chat, UTF-8, tabla rutas, etc.)
       this.card = createCardSprite(520, 175, 0.98, 0.33);
       this.card.position.set(0, 0.42, 0);
@@ -223,16 +239,20 @@
     applyStep(step, progress, elapsed) {
       const e = easeInOutCubic(progress);
       const C = window.OSI_CONFIG.colors;
+      const msg = window.OSI_CONFIG.message || 'Hola';
+      const hexParts = (window.OSI_CONFIG.hexBytes || '48 6F 6C 61').split(' ');
+      const srcName = step.deviceLabel || 'PC1';
       this.auraRing.visible = false;
+      this.scanPlane.visible = false;
       this.card.visible = true;
 
       switch (step.animType) {
         case 'pc1_app_chat': {
           this.group.visible = true;
-          const typedCount = Math.max(1, Math.ceil(progress * 4));
-          const typed = 'Hola'.slice(0, typedCount);
+          const typedCount = Math.max(1, Math.ceil(progress * msg.length));
+          const typed = msg.slice(0, typedCount);
           this.card.userData.updateCard(
-            'Chat PC1 (Capa 7)',
+            `Chat ${srcName} (Capa 7)`,
             [`Escribiendo: "${typed}"`, progress > 0.75 ? 'Enviando mensaje...' : ''],
             C[7]
           );
@@ -244,11 +264,12 @@
 
         case 'pc1_presentation_utf8': {
           this.group.visible = true;
-          const hexParts = ['48', '6F', '6C', '61'];
-          const shown = hexParts.slice(0, Math.max(1, Math.ceil(progress * 4))).join(' ');
+          const shown = hexParts
+            .slice(0, Math.max(1, Math.ceil(progress * hexParts.length)))
+            .join(' ');
           this.card.userData.updateCard(
             'Presentación UTF-8 (Capa 6)',
-            ['Texto: "Hola"', `Bytes: ${shown}`],
+            [`Texto: "${msg}"`, `Bytes: ${shown}`],
             C[6]
           );
           this.layoutBlocks(['DATOS']);
@@ -376,6 +397,9 @@
           this.auraRing.visible = true;
           this.auraMat.color.set(C[3]);
           this.auraMat.opacity = 0.55 + 0.25 * Math.sin(elapsed * 7);
+          // Escaneo 3D verde que sube y baja sobre el paquete IP
+          this.scanPlane.visible = true;
+          this.scanPlane.position.y = Math.sin(elapsed * 5) * 0.11;
           break;
         }
 
@@ -435,11 +459,11 @@
 
         case 'pc2_presentation_decode': {
           this.group.visible = true;
-          const chars = Math.max(1, Math.ceil(progress * 4));
-          const decoded = 'Hola'.slice(0, chars);
+          const chars = Math.max(1, Math.ceil(progress * msg.length));
+          const decoded = msg.slice(0, chars);
           this.card.userData.updateCard(
             'PC2 - Presentación (Capa 6)',
-            ['48 6F 6C 61 → UTF-8', `Texto: "${decoded}"`],
+            [`${hexParts.join(' ')} → UTF-8`, `Texto: "${decoded}"`],
             C[6]
           );
           this.layoutBlocks(['DATOS']);
@@ -453,7 +477,7 @@
           this.group.visible = true;
           this.card.userData.updateCard(
             'Chat PC2 - Recibido ✓',
-            ['Mensaje: "Hola"', 'Entrega completada'],
+            [`Mensaje: "${msg}"`, 'Entrega completada'],
             '#22C55E'
           );
           this.layoutBlocks(['DATOS']);
@@ -529,6 +553,32 @@
           pyramidMesh,
           offset: idx * 0.12
         });
+      });
+
+      // Flujo constante de pequeñas partículas sutiles en los cables activos
+      this.ambientGroup = new THREE.Group();
+      parentGroup.add(this.ambientGroup);
+      const sparkGeo = new THREE.SphereGeometry(0.022, 10, 10);
+      const sparkMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.75
+      });
+      this.ambientSparks = [];
+      for (let i = 0; i < 6; i++) {
+        const spark = new THREE.Mesh(sparkGeo, sparkMat);
+        this.ambientGroup.add(spark);
+        this.ambientSparks.push({ mesh: spark, cableIdx: i < 3 ? 0 : 1, phase: (i % 3) / 3 });
+      }
+    }
+
+    updateAmbient(curve1, curve2, elapsed, fast = false) {
+      const speed = fast ? 0.55 : 0.22;
+      this.ambientSparks.forEach((s) => {
+        const curve = s.cableIdx === 0 ? curve1 : curve2;
+        const t = (elapsed * speed + s.phase) % 1;
+        const pt = curve.getPoint(t);
+        s.mesh.position.set(pt.x, pt.y + 0.015, pt.z);
       });
     }
 

@@ -57,17 +57,17 @@
             </button>
           </div>
           <div class="summary-grid">
-            <div><strong>Mensaje enviado:</strong> "Hola"</div>
-            <div><strong>Mensaje recibido:</strong> "Hola"</div>
-            <div><strong>Recorrido:</strong> PC1 → Router → PC2</div>
+            <div><strong>Mensaje enviado:</strong> <span id="sum-msg-sent">"Hola"</span></div>
+            <div><strong>Mensaje recibido:</strong> <span id="sum-msg-recv">"Hola"</span></div>
+            <div><strong>Recorrido:</strong> <span id="sum-route">PC1 → Router → PC2</span></div>
             <div><strong>Etapas totales:</strong> 19 / 19</div>
-            <div><strong>IP origen → destino:</strong> 192.168.1.10 → 192.168.2.20</div>
+            <div><strong>IP origen → destino:</strong> <span id="sum-ips">192.168.1.10 → 192.168.2.20</span></div>
             <div><strong>TTL inicial → final:</strong> 64 → 63</div>
           </div>
           <div class="summary-compare">
             <div class="compare-box">
-              <div class="compare-title">Enlace 1: PC1 → Router (Red 1)</div>
-              <div>MAC origen: <code>02:00:00:00:01:10</code></div>
+              <div id="sum-link1-title" class="compare-title">Enlace 1: PC1 → Router (Red 1)</div>
+              <div>MAC origen: <code id="sum-link1-mac">02:00:00:00:01:10</code></div>
               <div>MAC destino: <code>02:00:00:00:01:01</code></div>
             </div>
             <div class="compare-box">
@@ -147,6 +147,22 @@
           </div>
 
           <div id="control-tools" class="control-group control-tools">
+            <input
+              id="msg-input"
+              class="input-control"
+              type="text"
+              maxlength="12"
+              value="Hola"
+              placeholder="Mensaje"
+              aria-label="Mensaje a enviar"
+            />
+            <select id="route-select" class="select-control" aria-label="Ruta de envío">
+              <option value="PC1" selected>PC1 → PC2</option>
+              <option value="RECEPTION">Recepción → PC2</option>
+            </select>
+            <button id="btn-audio" class="btn-secondary" type="button">
+              Audio: OFF
+            </button>
             <button id="btn-mode" class="btn-secondary active-mode" type="button">
               Modo: Guiado
             </button>

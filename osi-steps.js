@@ -82,26 +82,36 @@ window.OSI_CONFIG = {
   },
 
   // Escala del objeto de datos 3D respecto a la maqueta
-  packetScale: 1.0
+  packetScale: 1.0,
+  originDevice: 'PC1' // 'PC1' o 'RECEPTION'
 };
 
-(function () {
+// Genera los 19 pasos de forma dinámica según el mensaje y el dispositivo origen
+window.buildOSISteps = function () {
   const N = window.OSI_CONFIG.network;
   const D = window.OSI_CONFIG.durations;
+  const msg = window.OSI_CONFIG.message || 'Hola';
+  const hex = window.OSI_CONFIG.hexBytes || '48 6F 6C 61';
+  const bits = window.OSI_CONFIG.sampleBits || '01001000 01101111...';
+  const isReception = window.OSI_CONFIG.originDevice === 'RECEPTION';
+  const srcName = isReception ? 'Recepción' : 'PC1';
+  const srcLabel = isReception ? 'Recepción' : 'PC1 (Oficina Izq)';
+  const srcIp = isReception ? '192.168.1.15' : N.pc1.ip;
+  const srcMac = isReception ? '02:00:00:00:01:15' : N.pc1.mac;
 
-  // Los 19 pasos declarativos de la simulación
   window.OSI_STEPS = [
-    // ==================== PC1: ENCAPSULACIÓN (Pasos 1-7) ====================
+    // ==================== ORIGEN: ENCAPSULACIÓN (Pasos 1-7) ====================
     {
       id: 1,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 7,
       phase: 'ENCAPSULATION',
       phaseLabel: 'Encapsulación',
       title: 'Generación del mensaje',
       description:
         'La capa de aplicación permite que el usuario o el software genere información que será enviada a través de la red.',
-      input: 'Mensaje escrito por el usuario: "Hola"',
+      input: `Mensaje escrito por el usuario: "${msg}"`,
       process: 'Generación de los datos de aplicación',
       output: 'Bloque de DATOS listo para procesar',
       structure: ['DATOS'],
@@ -109,7 +119,7 @@ window.OSI_CONFIG = {
       ttl: N.ttlInitial,
       techFields: [
         ['Aplicación', 'Chat / Mensajería'],
-        ['Mensaje', '"Hola"']
+        ['Mensaje', `"${msg}"`]
       ],
       duration: D.app,
       animType: 'pc1_app_chat'
@@ -117,21 +127,22 @@ window.OSI_CONFIG = {
     {
       id: 2,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 6,
       phase: 'ENCAPSULATION',
       phaseLabel: 'Encapsulación',
       title: 'Codificación UTF-8',
       description:
         'La capa de presentación se encarga de representar los datos en un formato que pueda interpretarse correctamente. También puede intervenir en procesos de cifrado y compresión.',
-      input: 'Texto: "Hola"',
+      input: `Texto: "${msg}"`,
       process: 'Codificación a bytes UTF-8',
-      output: '48 6F 6C 61',
+      output: hex,
       structure: ['DATOS'],
       packetLabel: 'DATOS (UTF-8)',
       ttl: N.ttlInitial,
       techFields: [
-        ['Entrada', 'Hola'],
-        ['UTF-8 Hex', '48 6F 6C 61']
+        ['Entrada', msg],
+        ['UTF-8 Hex', hex]
       ],
       duration: D.presentation,
       animType: 'pc1_presentation_utf8'
@@ -139,13 +150,14 @@ window.OSI_CONFIG = {
     {
       id: 3,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 5,
       phase: 'ENCAPSULATION',
       phaseLabel: 'Encapsulación',
       title: 'Contexto de comunicación',
       description:
         'La capa de sesión representa la gestión del diálogo entre aplicaciones y el mantenimiento de su contexto de comunicación.',
-      input: 'Datos codificados (48 6F 6C 61)',
+      input: `Datos codificados (${hex})`,
       process: 'Gestión del contexto de diálogo',
       output: 'Datos asociados a la sesión activa',
       structure: ['DATOS'],
@@ -153,7 +165,7 @@ window.OSI_CONFIG = {
       ttl: N.ttlInitial,
       techFields: [
         ['Estado', 'Sesión activa'],
-        ['Diálogo', 'PC1 ↔ PC2 (lógico)']
+        ['Diálogo', `${srcName} ↔ PC2 (lógico)`]
       ],
       duration: D.session,
       animType: 'pc1_session_active'
@@ -161,13 +173,14 @@ window.OSI_CONFIG = {
     {
       id: 4,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 4,
       phase: 'ENCAPSULATION',
       phaseLabel: 'Encapsulación',
       title: 'Encapsulación TCP',
       description:
         'TCP incorpora información de transporte que permite identificar las aplicaciones y entregar los datos de manera fiable y ordenada.',
-      input: 'Datos (48 6F 6C 61)',
+      input: `Datos (${hex})`,
       process: 'Adición de cabecera TCP',
       output: 'Segmento TCP',
       structure: ['TCP', 'DATOS'],
@@ -185,6 +198,7 @@ window.OSI_CONFIG = {
     {
       id: 5,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 3,
       phase: 'ENCAPSULATION',
       phaseLabel: 'Encapsulación',
@@ -198,7 +212,7 @@ window.OSI_CONFIG = {
       packetLabel: 'PAQUETE',
       ttl: N.ttlInitial,
       techFields: [
-        ['IP origen', N.pc1.ip],
+        ['IP origen', srcIp],
         ['IP destino', N.pc2.ip],
         ['Gateway', N.pc1.gateway],
         ['TTL', String(N.ttlInitial)]
@@ -209,6 +223,7 @@ window.OSI_CONFIG = {
     {
       id: 6,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 2,
       phase: 'ENCAPSULATION',
       phaseLabel: 'Encapsulación',
@@ -222,7 +237,7 @@ window.OSI_CONFIG = {
       packetLabel: 'TRAMA',
       ttl: N.ttlInitial,
       techFields: [
-        ['MAC origen (PC1)', N.pc1.mac],
+        [`MAC origen (${srcName})`, srcMac],
         ['MAC destino (Router If1)', N.routerIf1.mac],
         ['IP final (sin cambio)', N.pc2.ip]
       ],
@@ -232,6 +247,7 @@ window.OSI_CONFIG = {
     {
       id: 7,
       device: 'PC1',
+      deviceLabel: srcName,
       layer: 1,
       phase: 'TRANSMISSION_TO_ROUTER',
       phaseLabel: 'Transmisión física',
@@ -245,8 +261,8 @@ window.OSI_CONFIG = {
       packetLabel: 'BITS (Señal física)',
       ttl: N.ttlInitial,
       techFields: [
-        ['Medio', 'Cable Ethernet (Red 1)'],
-        ['Bits (muestra)', '01001000 01101111...']
+        ['Medio', `Cable Ethernet (${srcLabel} → Router)`],
+        ['Bits (muestra)', bits]
       ],
       duration: D.cable,
       animType: 'tx_pc1_to_router'
@@ -256,6 +272,7 @@ window.OSI_CONFIG = {
     {
       id: 8,
       device: 'ROUTER',
+      deviceLabel: 'ROUTER',
       layer: 1,
       phase: 'ROUTING',
       phaseLabel: 'Enrutamiento (Router)',
@@ -278,6 +295,7 @@ window.OSI_CONFIG = {
     {
       id: 9,
       device: 'ROUTER',
+      deviceLabel: 'ROUTER',
       layer: 2,
       phase: 'ROUTING',
       phaseLabel: 'Enrutamiento (Router)',
@@ -300,6 +318,7 @@ window.OSI_CONFIG = {
     {
       id: 10,
       device: 'ROUTER',
+      deviceLabel: 'ROUTER',
       layer: 3,
       phase: 'ROUTING',
       phaseLabel: 'Enrutamiento (Router)',
@@ -314,7 +333,7 @@ window.OSI_CONFIG = {
       ttl: N.ttlAfterRouter,
       techFields: [
         ['Ruta elegida', '192.168.2.0/24 → Interfaz 2'],
-        ['IPs (sin cambio)', `${N.pc1.ip} → ${N.pc2.ip}`],
+        ['IPs (sin cambio)', `${srcIp} → ${N.pc2.ip}`],
         ['TTL', '64 → 63 (Checksum actualizado)']
       ],
       duration: D.routing,
@@ -323,6 +342,7 @@ window.OSI_CONFIG = {
     {
       id: 11,
       device: 'ROUTER',
+      deviceLabel: 'ROUTER',
       layer: 2,
       phase: 'ROUTING',
       phaseLabel: 'Enrutamiento (Router)',
@@ -346,6 +366,7 @@ window.OSI_CONFIG = {
     {
       id: 12,
       device: 'ROUTER',
+      deviceLabel: 'ROUTER',
       layer: 1,
       phase: 'TRANSMISSION_TO_RECEIVER',
       phaseLabel: 'Transmisión física',
@@ -370,6 +391,7 @@ window.OSI_CONFIG = {
     {
       id: 13,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 1,
       phase: 'DECAPSULATION',
       phaseLabel: 'Desencapsulación',
@@ -392,6 +414,7 @@ window.OSI_CONFIG = {
     {
       id: 14,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 2,
       phase: 'DECAPSULATION',
       phaseLabel: 'Desencapsulación',
@@ -414,6 +437,7 @@ window.OSI_CONFIG = {
     {
       id: 15,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 3,
       phase: 'DECAPSULATION',
       phaseLabel: 'Desencapsulación',
@@ -436,6 +460,7 @@ window.OSI_CONFIG = {
     {
       id: 16,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 4,
       phase: 'DECAPSULATION',
       phaseLabel: 'Desencapsulación',
@@ -444,7 +469,7 @@ window.OSI_CONFIG = {
         'PC2 identifica el puerto destino 8080, valida el orden del segmento y retira la cabecera TCP para entregar los datos.',
       input: 'Segmento TCP',
       process: 'Entrega al puerto 8080 y retiro de cabecera TCP',
-      output: 'Datos codificados (48 6F 6C 61)',
+      output: `Datos codificados (${hex})`,
       structure: ['DATOS'],
       packetLabel: 'DATOS',
       ttl: N.ttlAfterRouter,
@@ -458,13 +483,14 @@ window.OSI_CONFIG = {
     {
       id: 17,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 5,
       phase: 'DECAPSULATION',
       phaseLabel: 'Desencapsulación',
       title: 'Asociación con sesión activa',
       description:
         'La capa de sesión asocia los datos recibidos con el contexto de comunicación activo entre ambas aplicaciones.',
-      input: 'Datos (48 6F 6C 61)',
+      input: `Datos (${hex})`,
       process: 'Vinculación con sesión activa',
       output: 'Datos listos para decodificar',
       structure: ['DATOS'],
@@ -480,21 +506,21 @@ window.OSI_CONFIG = {
     {
       id: 18,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 6,
       phase: 'DECAPSULATION',
       phaseLabel: 'Desencapsulación',
       title: 'Decodificación UTF-8 a texto',
-      description:
-        'La capa de presentación convierte los bytes hexadecimales 48 6F 6C 61 nuevamente en caracteres legibles.',
-      input: '48 6F 6C 61',
+      description: `La capa de presentación convierte los bytes hexadecimales ${hex} nuevamente en caracteres legibles.`,
+      input: hex,
       process: 'Decodificación UTF-8 inversa',
-      output: 'Texto recuperado: "Hola"',
+      output: `Texto recuperado: "${msg}"`,
       structure: ['DATOS'],
-      packetLabel: 'DATOS ("Hola")',
+      packetLabel: `DATOS ("${msg}")`,
       ttl: N.ttlAfterRouter,
       techFields: [
-        ['UTF-8 Hex', '48 6F 6C 61'],
-        ['Texto', '"Hola"']
+        ['UTF-8 Hex', hex],
+        ['Texto', `"${msg}"`]
       ],
       duration: D.presentation,
       animType: 'pc2_presentation_decode'
@@ -502,24 +528,43 @@ window.OSI_CONFIG = {
     {
       id: 19,
       device: 'PC2',
+      deviceLabel: 'PC2',
       layer: 7,
       phase: 'COMPLETED',
       phaseLabel: 'Completado',
       title: 'Mensaje recibido en aplicación',
       description:
         'La aplicación receptora interpreta y presenta al usuario el mensaje original.',
-      input: 'Texto: "Hola"',
+      input: `Texto: "${msg}"`,
       process: 'Presentación en la ventana de chat de PC2',
-      output: 'Mensaje "Hola" recibido correctamente ✓',
+      output: `Mensaje "${msg}" recibido correctamente ✓`,
       structure: ['DATOS'],
       packetLabel: 'RECIBIDO ✓',
       ttl: N.ttlAfterRouter,
       techFields: [
-        ['Mensaje', '"Hola"'],
+        ['Mensaje', `"${msg}"`],
         ['Resultado', 'Recepción exitosa ✓']
       ],
       duration: D.final,
       animType: 'pc2_app_received'
     }
   ];
-})();
+};
+
+// Actualiza el mensaje personalizado calculando sus bytes reales UTF-8 y bits
+window.updateOSIMessage = function (rawText) {
+  const clean = (rawText || '').trim().slice(0, 12) || 'Hola';
+  const bytes = Array.from(new TextEncoder().encode(clean));
+  window.OSI_CONFIG.message = clean;
+  window.OSI_CONFIG.hexBytes = bytes
+    .map((b) => b.toString(16).toUpperCase().padStart(2, '0'))
+    .join(' ');
+  window.OSI_CONFIG.sampleBits =
+    bytes
+      .slice(0, 2)
+      .map((b) => b.toString(2).padStart(8, '0'))
+      .join(' ') + (bytes.length > 2 ? '...' : '');
+  window.buildOSISteps();
+};
+
+window.buildOSISteps();

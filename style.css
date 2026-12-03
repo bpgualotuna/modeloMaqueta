@@ -364,7 +364,8 @@ body.preview-3d {
 }
 
 .btn-secondary,
-.select-control {
+.select-control,
+.input-control {
   text-decoration: none;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(15, 23, 42, 0.85);
@@ -374,6 +375,11 @@ body.preview-3d {
   padding: 8px 11px;
   border-radius: 9px;
   cursor: pointer;
+}
+
+.input-control {
+  width: 96px;
+  cursor: text;
 }
 
 .btn-secondary.active-mode {
