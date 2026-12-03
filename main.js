@@ -171,6 +171,11 @@ const smoothedGroup = new THREE.Group();
 smoothedGroup.visible = false;
 scene.add(smoothedGroup);
 
+// Vectores temporales para descomponer markerRoot.matrix (AR.js actualiza .matrix, no .position/.quaternion)
+const _targetPos = new THREE.Vector3();
+const _targetQuat = new THREE.Quaternion();
+const _targetScale = new THREE.Vector3();
+
 // Cámara y grupo para Vista 3D sin cámara
 const previewCamera = new THREE.PerspectiveCamera(
   50,
@@ -912,16 +917,19 @@ function animate() {
       }
     } else if (markerRoot.visible) {
       lastMarkerSeenTime = now;
+      // AR.js escribe la pose 3D en markerRoot.matrix (matrixAutoUpdate = false)
+      markerRoot.matrix.decompose(_targetPos, _targetQuat, _targetScale);
+
       if (!hasSeenMarkerOnce) {
-        smoothedGroup.position.copy(markerRoot.position);
-        smoothedGroup.quaternion.copy(markerRoot.quaternion);
-        smoothedGroup.scale.copy(markerRoot.scale);
+        smoothedGroup.position.copy(_targetPos);
+        smoothedGroup.quaternion.copy(_targetQuat);
+        smoothedGroup.scale.copy(_targetScale);
         hasSeenMarkerOnce = true;
       } else {
-        // Interpolación suave para eliminar temblor de la cámara
-        smoothedGroup.position.lerp(markerRoot.position, 0.25);
-        smoothedGroup.quaternion.slerp(markerRoot.quaternion, 0.25);
-        smoothedGroup.scale.lerp(markerRoot.scale, 0.25);
+        // Interpolación suave en 3D real para eliminar temblor de la cámara
+        smoothedGroup.position.lerp(_targetPos, 0.25);
+        smoothedGroup.quaternion.slerp(_targetQuat, 0.25);
+        smoothedGroup.scale.lerp(_targetScale, 0.25);
       }
       smoothedGroup.visible = true;
 
